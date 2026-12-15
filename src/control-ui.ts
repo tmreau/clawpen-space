@@ -1,0 +1,600 @@
+import {
+  defineControlUiPlugin,
+  type ControlUiAgent,
+  type ControlUiHost,
+  type ControlUiSession,
+  type ControlUiSessionListSubscription,
+} from "openclaw/plugin-sdk/control-ui";
+import "./control-ui.css";
+
+const PLUGIN_ID = "make-open-space";
+const PAGE_ID = "open-space";
+const MAX_DESKS = 9;
+const FALLBACK_REFRESH_MS = 12_000;
+const RECENT_MS = 15 * 60_000;
+const FRESH_MS = 6_000;
+const SESSION_LIMIT = 100;
+
+type St = "work" | "wait" | "block" | "idle";
+type Role = "main" | "sub" | "cron";
+type LinkMode = "live" | "recent" | "all" | "none";
+
+type Desk = {
+  key: string;
+  agentId: string;
+  s: St;
+  raw: string | null;
+  role: Role;
+  title: string;
+  head: string | null;
+  owner: string | null;
+  ownerType: string | null;
+  upd: number;
+  by: string | null;
+  tok: number | undefined;
+  cost: number | undefined;
+};
+type AgentInfo = { id: string; name: string; emoji: string };
+type Edge = { id: string; from: string; to: string; fa: string; ta: string; on: boolean; isNew: boolean };
+
+const LBL: Record<St, string> = { work: "au travail", wait: "en attente", block: "bloquée", idle: "en pause" };
+const ORD: Record<St, number> = { work: 0, wait: 1, block: 2, idle: 3 };
+const RL: Record<Role, string> = { main: "session", sub: "sous-agent", cron: "automation" };
+
+const SPR: Record<"p" | "r", string[]> = {
+  p: ["...HHHHHH...", "..HHHHHHHH..", "..HSSSSSSH..", "..SSESSESS..", "..SSSSSSSS..", "...SSSSSS...", "..BBBBBBBB..", ".BBBBBBBBBB.", ".SBBBBBBBBS.", "..BBBBBBBB..", "..LLL..LLL..", "..LLL..LLL.."],
+  r: ["....GGGG....", ".....AA.....", "..GGGGGGGG..", "..GVVGGVVG..", "..GGGGGGGG..", "...GGGGGG...", "..GGGGGGGG..", ".GGGGGGGGGG.", ".GGGGGGGGGG.", "..GGGGGGGG..", "..GG....GG..", "..GG....GG.."],
+};
+const SHIRTS = ["#4f7cff", "#e2574c", "#2ea36b", "#a35cf0", "#e39b2d", "#1aa3b8", "#d4478f", "#6b7a8f"];
+const HAIRS = ["#3b2a20", "#1d1d1d", "#a0622d", "#d9b26f", "#6d4c41", "#9e9e9e"];
+const NS = "http://www.w3.org/2000/svg";
+
+function hash(input: unknown): number {
+  const s = String(input ?? "");
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return Math.abs(h);
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt != null) e.textContent = txt;
+  return e;
+}
+
+function sv(tag: string, attrs: Record<string, string> = {}): SVGElement {
+  const e = document.createElementNS(NS, tag) as SVGElement;
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+
+function sprite(kind: "p" | "r", seed: string, small: boolean): SVGElement {
+  const svg = sv("svg", { viewBox: "0 0 12 12", class: "mos-ch", "shape-rendering": "crispEdges", "aria-hidden": "true" });
+  if (small) {
+    svg.style.width = "24px"; svg.style.height = "28px"; svg.style.left = "9px"; svg.style.top = "9px";
+  }
+  const h = hash(seed);
+  const pal: Record<string, string> = kind === "r"
+    ? { G: "#9aa7b5", V: "#38e0ff", A: "#ff6b6b" }
+    : { H: HAIRS[h % HAIRS.length]!, S: "#f1c9a5", E: "#2b2b2b", B: SHIRTS[(h >> 3) % SHIRTS.length]!, L: "#3a4352" };
+  SPR[kind].forEach((row, y) => {
+    let x = 0;
+    while (x < row.length) {
+      const c = row[x]!;
+      let w = 1;
+      while (x + w < row.length && row[x + w] === c) w++;
+      const fill = pal[c];
+      if (c !== "." && fill) svg.append(sv("rect", { x: String(x), y: String(y), width: String(w), height: "1", fill }));
+      x += w;
+    }
+  });
+  return svg;
+}
+
+function ago(t: number): string {
+  if (!t) return "—";
+  const d = Math.max(0, (Date.now() - t) / 1000);
+  if (d < 60) return "à l'instant";
+  if (d < 3600) return `il y a ${Math.round(d / 60)} min`;
+  if (d < 86400) return `il y a ${Math.round(d / 3600)} h`;
+  return `il y a ${Math.round(d / 86400)} j`;
+}
+
+function str(v: unknown): string | null {
+  return typeof v === "string" && v.trim() ? v : null;
+}
+
+/** Normalise une ligne de session de l'hôte. Les champs hors schéma (observerDigest, abortedLastRun) sont lus prudemment. */
+function norm(row: ControlUiSession): Desk {
+  const x = row as ControlUiSession & Record<string, unknown>;
+  const k = String(row.key ?? "");
+  const od = (x.observerDigest ?? {}) as Record<string, unknown>;
+  const actor = (row.owner?.actor ?? {}) as { label?: string; type?: string };
+  const role: Role = k.includes(":cron:") || row.createdVia === "cron" ? "cron" : (k.includes(":subagent:") || (row.spawnDepth ?? 0) > 0) ? "sub" : "main";
+  const st = row.status ?? null;
+  let s: St;
+  if (row.hasActiveRun === true || st === "running") s = "work";
+  else if (st === "queued" || (st as string) === "pending" || (st as string) === "waiting") s = "wait";
+  else if (st === "killed" || st === "failed" || st === "timeout" || st === "interrupted" || (st as string) === "error" || x.abortedLastRun === true) s = "block";
+  else s = "idle";
+  const rest = k.split(":").slice(2);
+  const fallbackTitle = rest.join(":") === "main" ? "Session principale" : rest[0] ?? k;
+  return {
+    key: k,
+    agentId: row.agentId || k.split(":")[1] || "?",
+    s,
+    raw: st,
+    role,
+    title: str(row.displayName) ?? str(row.label) ?? str(row.derivedTitle) ?? str(row.autoLabel) ?? fallbackTitle,
+    head: str(od.headline) ?? str(row.activitySummary?.text) ?? null,
+    owner: actor.label ?? null,
+    ownerType: actor.type ?? null,
+    upd: Number(row.updatedAt ?? row.lastActivityAt ?? 0) || 0,
+    by: str(row.spawnedBy) ?? (k.includes(":subagent:") ? str(row.parentSessionKey) : null),
+    tok: row.totalTokens,
+    cost: row.estimatedCostUsd,
+  };
+}
+
+function agentInfo(a: ControlUiAgent): AgentInfo {
+  return { id: a.id, name: a.identity?.name || a.name || a.id, emoji: a.identity?.emoji || "" };
+}
+
+function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: AbortSignal, initiallyPresented: boolean) {
+  const uid = `mos${Math.random().toString(36).slice(2, 8)}`;
+  const reduceMq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  let RM = !!reduceMq?.matches;
+
+  const state = {
+    agents: [] as AgentInfo[],
+    sessions: [] as Desk[],
+    ts: 0,
+    loaded: false,
+    loading: true,
+    err: null as string | null,
+    sel: null as string | null,
+    mode: "live" as LinkMode,
+    presented: initiallyPresented,
+  };
+  let seen: Set<string> | null = null;
+  let disposed = false;
+  const fresh = new Map<string, number>();
+  const flash: { text: string; until: number }[] = [];
+
+  // ---------- Squelette ----------
+  const root = el("section", "mos-page");
+  const top = el("div", "mos-top");
+  const metrics = el("div", "mos-metrics");
+  const metric = (label: string) => {
+    const d = el("div", "mos-m"); const b = el("b", null, "–"); d.append(b, el("span", null, label)); metrics.append(d); return b;
+  };
+  const mAg = metric("pôles (agents)");
+  const mWk = metric("au travail");
+  const mBl = metric("bloquées");
+  const mD1 = metric("actives sur 24 h");
+
+  const legend = el("div", "mos-legend");
+  const dot = (color: string, label: string) => {
+    const s = el("span"); const i = el("i", "mos-dot"); i.style.background = color; s.append(i, document.createTextNode(label)); return s;
+  };
+  const lineLegend = (color: string, label: string) => {
+    const s = el("span");
+    const svg = sv("svg", { width: "26", height: "8", "aria-hidden": "true" });
+    svg.append(sv("line", { x1: "1", y1: "4", x2: "25", y2: "4", stroke: color, "stroke-width": "2", "stroke-dasharray": "5 4" }));
+    s.append(svg, document.createTextNode(label));
+    return s;
+  };
+  const lkbar = el("span", "mos-lkbar");
+  lkbar.setAttribute("role", "group"); lkbar.setAttribute("aria-label", "Liens affichés");
+  lkbar.append(document.createTextNode("Liens :"));
+  const modeButtons: HTMLButtonElement[] = [];
+  for (const [m, label] of [["live", "en cours"], ["recent", "+ récents"], ["all", "tous"], ["none", "masqués"]] as const) {
+    const b = el("button", null, label); b.type = "button"; b.dataset.m = m;
+    b.addEventListener("click", () => { state.mode = m; syncModes(); render(); });
+    modeButtons.push(b); lkbar.append(b);
+  }
+  const syncModes = () => modeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.mode)));
+  legend.append(
+    dot("var(--ok)", "au travail"), dot("var(--warn)", "en attente"), dot("var(--danger)", "bloquée / interrompue"), dot("var(--muted)", "en pause"),
+    el("span", null, "🧑 session · 🧒 sous-agent · 🤖 automation"),
+    lineLegend("var(--accent)", "invocation inter-agents"), lineLegend("var(--ok)", "sous-agent du même pôle"), lkbar,
+  );
+  const freshLine = el("div", "mos-fresh", "Chargement…");
+  freshLine.setAttribute("aria-live", "polite");
+  const retry = el("button", "mos-retry", "Réessayer"); retry.type = "button"; retry.hidden = true;
+  retry.addEventListener("click", () => { void refreshAll(); });
+  const freshRow = el("div", "mos-freshrow"); freshRow.append(freshLine, retry);
+  const flashBox = el("div", "mos-flashbox"); flashBox.setAttribute("aria-live", "polite");
+  top.append(metrics, legend, freshRow, flashBox);
+
+  const wrap = el("div", "mos-wrap");
+  const fwrap = el("div", "mos-fwrap");
+  const floor = el("div", "mos-floor"); floor.setAttribute("role", "list");
+  const links = sv("svg", { class: "mos-links", "aria-hidden": "true" });
+  fwrap.append(floor, links);
+  const aside = el("aside", "mos-detail"); aside.setAttribute("aria-live", "polite");
+  wrap.append(fwrap, aside);
+  root.append(el("h1", null, "Open space"), top, wrap);
+  container.append(root);
+  syncModes();
+
+  // ---------- Données ----------
+  const syncAgents = () => { state.agents = host.agents.rows.map(agentInfo); };
+  syncAgents();
+
+  const ingest = (rows: readonly ControlUiSession[]) => {
+    state.sessions = rows.filter((r) => !r.archived && !r.isDock).map(norm);
+    state.ts = Date.now();
+    const now = Date.now();
+    const ks = new Set<string>();
+    for (const s of state.sessions) {
+      if (!s.by) continue;
+      ks.add(s.key);
+      if (seen && !seen.has(s.key)) {
+        fresh.set(s.key, now + FRESH_MS);
+        const fa = s.by.split(":")[1] ?? "?";
+        flash.push({ text: fa !== s.agentId ? `${fa} invoque ${s.agentId}` : `${fa} lance un sous-agent`, until: now + FRESH_MS });
+      }
+    }
+    seen = ks;
+  };
+
+  let sub: ControlUiSessionListSubscription | null = host.sessions.observe(
+    { limit: SESSION_LIMIT, archived: false, includeDerivedTitles: true },
+    (snap) => {
+      if (signal.aborted) return;
+      state.loading = snap.loading;
+      state.err = snap.error;
+      if (snap.result) { ingest(snap.result.sessions); state.loaded = true; }
+      render();
+    },
+  );
+
+  let refreshing = false;
+  async function refreshAll() {
+    if (refreshing || signal.aborted || !sub) return;
+    refreshing = true;
+    try {
+      await Promise.all([sub.refresh(), host.agents.refresh()]);
+      if (!signal.aborted) { state.err = null; syncAgents(); render(); }
+    } catch (e) {
+      if (!signal.aborted) { state.err = e instanceof Error ? e.message : String(e); render(); }
+    } finally {
+      refreshing = false;
+    }
+  }
+
+  // Temps réel : l'observateur de l'hôte suit déjà les événements de session ;
+  // on force en plus un rafraîchissement (anti-rebond) sur `sessions.changed`.
+  let debounce: ReturnType<typeof setTimeout> | null = null;
+  const offChanged = host.onEvent("sessions.changed", () => {
+    if (debounce) clearTimeout(debounce);
+    debounce = setTimeout(() => { debounce = null; if (state.presented && !document.hidden) void sub?.refresh().catch(() => {}); }, 600);
+  });
+  // Agents et clé de session dockée : instantanés de l'hôte.
+  let lastAgentsSig = "";
+  let lastDock: string | null = host.dock?.openSessionKey ?? null;
+  const offHost = host.subscribe(() => {
+    if (signal.aborted) return;
+    const sig = host.agents.rows.map((a) => a.id + (a.identity?.name ?? a.name ?? "") + (a.identity?.emoji ?? "")).join("|");
+    const dockKey = host.dock?.openSessionKey ?? null;
+    if (sig !== lastAgentsSig || dockKey !== lastDock) {
+      lastAgentsSig = sig; lastDock = dockKey; syncAgents(); render();
+    }
+  });
+  lastAgentsSig = host.agents.rows.map((a) => a.id + (a.identity?.name ?? a.name ?? "") + (a.identity?.emoji ?? "")).join("|");
+  void host.agents.refresh().catch(() => {});
+
+  // Secours : rafraîchissement périodique.
+  const fallback = setInterval(() => {
+    if (state.presented && !document.hidden) void sub?.refresh().catch(() => {});
+  }, FALLBACK_REFRESH_MS);
+  const onVisibility = () => { if (!document.hidden && state.presented) void sub?.refresh().catch(() => {}); };
+  document.addEventListener("visibilitychange", onVisibility);
+  // Expiration des « nouveaux » liens et des bandeaux.
+  const expiry = setInterval(() => {
+    const n = Date.now();
+    let ch = false;
+    for (const [k, t] of fresh) if (t <= n) { fresh.delete(k); ch = true; }
+    for (let i = flash.length - 1; i >= 0; i--) if (flash[i]!.until <= n) { flash.splice(i, 1); ch = true; }
+    if (ch) render();
+  }, 1500);
+  // Libellés « il y a … ».
+  const clock = setInterval(() => { if (state.presented) render(); }, 60_000);
+
+  const onMotion = (e: MediaQueryListEvent) => { RM = e.matches; links.replaceChildren(); drawLinks(); };
+  reduceMq?.addEventListener?.("change", onMotion);
+
+  let rz = 0;
+  const reflow = () => { if (rz) cancelAnimationFrame(rz); rz = requestAnimationFrame(() => { rz = 0; drawLinks(); }); };
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(reflow) : null;
+  ro?.observe(fwrap);
+  window.addEventListener("resize", reflow);
+
+  // ---------- Rendu ----------
+  const byKey = (k: string) => state.sessions.find((s) => s.key === k) ?? null;
+  const shortK = (k: string) => { const s = byKey(k); return (k.split(":")[1] ?? "?") + (s ? ` · ${s.title}` : ""); };
+
+  function edges(): Edge[] {
+    const now = Date.now();
+    const out: Edge[] = [];
+    if (state.mode === "none") return out;
+    for (const c of state.sessions) {
+      if (!c.by) continue;
+      const on = c.s === "work" || c.s === "wait";
+      const isNew = (fresh.get(c.key) ?? 0) > now;
+      if (!on && !isNew) {
+        if (state.mode === "live") continue;
+        if (state.mode === "recent" && now - c.upd > RECENT_MS) continue;
+      }
+      out.push({ id: `${c.by}>${c.key}`, from: c.by, to: c.key, fa: c.by.split(":")[1] ?? "?", ta: c.agentId, on, isNew });
+    }
+    return out;
+  }
+
+  function roleOf(k: string, list: Edge[]) {
+    const r = { caller: false, callee: false };
+    for (const e of list) {
+      if (!e.on && !e.isNew) continue;
+      if (e.from === k) r.caller = true;
+      if (e.to === k) r.callee = true;
+    }
+    return r;
+  }
+
+  function select(k: string) { state.sel = k; render(); }
+
+  function render() {
+    if (signal.aborted) return;
+    const groups = new Map<string, { a: AgentInfo; list: Desk[]; busy: number }>();
+    for (const a of state.agents) groups.set(a.id, { a, list: [], busy: 0 });
+    for (const s of state.sessions) {
+      let g = groups.get(s.agentId);
+      if (!g) { g = { a: { id: s.agentId, name: s.agentId, emoji: "" }, list: [], busy: 0 }; groups.set(s.agentId, g); }
+      g.list.push(s);
+    }
+    const rooms = [...groups.values()];
+    for (const r of rooms) {
+      r.list.sort((a, b) => ORD[a.s] - ORD[b.s] || b.upd - a.upd);
+      r.busy = r.list.filter((s) => s.s === "work").length;
+    }
+    rooms.sort((a, b) => b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
+
+    const now = Date.now();
+    let wk = 0, bl = 0, d1 = 0;
+    for (const s of state.sessions) { if (s.s === "work") wk++; if (s.s === "block") bl++; if (now - s.upd < 86_400_000) d1++; }
+    mAg.textContent = String(rooms.length); mWk.textContent = String(wk); mBl.textContent = String(bl); mD1.textContent = String(d1);
+
+    freshLine.className = "mos-fresh" + (state.err ? " mos-err" : "");
+    if (!state.loaded) {
+      freshLine.textContent = state.err ? `Impossible de charger les sessions : ${state.err}` : "Chargement…";
+    } else {
+      freshLine.textContent = `Données en direct · actualisé ${new Date(state.ts).toLocaleTimeString("fr-FR")}`
+        + (state.loading ? " · actualisation…" : "")
+        + (state.err ? ` · échec de l'actualisation : ${state.err} (dernières données conservées)` : "")
+        + (state.sessions.length >= SESSION_LIMIT ? ` · ${SESSION_LIMIT} sessions les plus récentes affichées` : "");
+    }
+    retry.hidden = !state.err;
+    flashBox.replaceChildren(...flash.map((f) => el("div", "mos-flash", `📣 ${f.text}`)));
+
+    const list = edges();
+    const dockKey = host.dock?.openSessionKey ?? null;
+    floor.replaceChildren();
+    for (const r of rooms) {
+      const room = el("section", "mos-room" + (r.busy ? " mos-busy" : ""));
+      room.dataset.agent = r.a.id; room.setAttribute("role", "listitem"); room.setAttribute("aria-label", `Pôle ${r.a.name}`);
+      const pl = el("div", "mos-plaque");
+      pl.append(el("span", "mos-nm", (r.a.emoji ? r.a.emoji + " " : "") + r.a.name));
+      pl.append(el("span", "mos-ct", `${r.busy} au travail · ${r.list.length} session${r.list.length > 1 ? "s" : ""}`));
+      room.append(pl);
+      const desks = el("div", "mos-desks");
+      if (!r.list.length) desks.append(el("div", "mos-empty", "Bureau vide — aucune session."));
+      for (const s of r.list.slice(0, MAX_DESKS)) {
+        const rl = roleOf(s.key, list);
+        const d = el("button", `mos-desk mos-st-${s.s}` + (state.sel === s.key ? " mos-sel" : "") + (rl.caller ? " mos-caller" : "") + (rl.callee ? " mos-callee" : "")
+          + ((fresh.get(s.key) ?? 0) > now ? " mos-ping" : "") + (dockKey === s.key ? " mos-docked" : ""));
+        d.type = "button"; d.dataset.key = s.key;
+        d.setAttribute("aria-label", `${s.title} — ${LBL[s.s]} (${RL[s.role]})`);
+        d.title = `${s.title}\n${LBL[s.s]} · ${RL[s.role]}${s.owner ? " · " + s.owner : ""}${s.by ? "\nInvoquée par " + shortK(s.by) : ""}\nMis à jour ${ago(s.upd)}`;
+        if (s.s === "work" && s.head) d.append(el("div", "mos-bub", s.head));
+        const sc = el("div", "mos-scene");
+        sc.append(sprite(s.role === "cron" ? "r" : "p", s.role === "main" ? (s.owner ?? s.key) : s.key, s.role === "sub"));
+        sc.append(el("div", "mos-mon"), el("div", "mos-tbl"));
+        if (s.s === "idle") sc.append(el("span", "mos-cup", "☕"));
+        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s]));
+        d.addEventListener("click", () => select(s.key));
+        desks.append(d);
+      }
+      if (r.list.length > MAX_DESKS) desks.append(el("div", "mos-more", `+${r.list.length - MAX_DESKS} autres`));
+      room.append(desks);
+      floor.append(room);
+    }
+    if (state.loaded && !rooms.length) floor.append(el("div", "mos-empty", "Aucun agent ni session visible avec ces droits."));
+    drawLinks(list);
+    detail();
+  }
+
+  function anchor(key: string, agent: string) {
+    const esc = (x: string) => (typeof window.CSS?.escape === "function" ? window.CSS.escape(x) : x.replace(/["\\]/g, "\\$&"));
+    let n: Element | null = fwrap.querySelector(`.mos-desk[data-key="${esc(key)}"] .mos-scene`);
+    const isDesk = !!n;
+    if (!n) n = fwrap.querySelector(`.mos-room[data-agent="${esc(agent)}"] .mos-plaque .mos-nm`);
+    if (!n) return null;
+    const r = n.getBoundingClientRect();
+    const b = fwrap.getBoundingClientRect();
+    return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2, desk: isDesk };
+  }
+
+  function drawLinks(list: Edge[] = edges()) {
+    if (signal.aborted) return;
+    if (!links.querySelector("defs")) {
+      const df = sv("defs");
+      for (const c of ["x", "s"] as const) {
+        const m = sv("marker", { id: `${uid}-ah-${c}`, viewBox: "0 0 10 10", refX: "8.5", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
+        m.append(sv("path", { d: "M0,0 L10,5 L0,10 z", fill: c === "x" ? "var(--accent)" : "var(--ok)" }));
+        df.append(m);
+      }
+      links.append(df);
+    }
+    const want = new Set<string>();
+    for (const e of list) {
+      const a = anchor(e.from, e.fa);
+      const b = anchor(e.to, e.ta);
+      if (!a || !b) continue;
+      if (Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2) continue;
+      const cross = e.fa !== e.ta;
+      const dx = b.x - a.x, dy = b.y - a.y, L = Math.sqrt(dx * dx + dy * dy) || 1, ux = dx / L, uy = dy / L;
+      const pa = a.desk ? 24 : 14, pb = b.desk ? 26 : 16;
+      const x1 = a.x + ux * pa, y1 = a.y + uy * pa, x2 = b.x - ux * pb, y2 = b.y - uy * pb;
+      const bend = Math.min(80, Math.max(28, L * 0.22));
+      const cx = (x1 + x2) / 2 - uy * bend, cy = (y1 + y2) / 2 + ux * bend;
+      const d = `M${x1.toFixed(1)},${y1.toFixed(1)} Q${cx.toFixed(1)},${cy.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+      const mx = 0.25 * x1 + 0.5 * cx + 0.25 * x2, my = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+      const id = `${uid}-l-${hash(e.id)}`;
+      want.add(id);
+      let g = links.querySelector<SVGGElement>(`#${id}`);
+      if (!g) {
+        g = sv("g", { id }) as SVGGElement;
+        g.append(sv("path", { class: "mos-ln", id: `${id}-p` }));
+        if (!RM) {
+          const pk = sv("circle", { class: "mos-pk", r: "3.6" });
+          const am = sv("animateMotion", { dur: "1.6s", repeatCount: "indefinite", rotate: "auto" });
+          const mp = sv("mpath");
+          mp.setAttributeNS("http://www.w3.org/1999/xlink", "href", `#${id}-p`);
+          mp.setAttribute("href", `#${id}-p`);
+          am.append(mp); pk.append(am); g.append(pk);
+        }
+        const lb = sv("g", { class: "mos-lb" });
+        lb.append(sv("rect", { rx: "6", ry: "6", height: "15" }), sv("text", { "text-anchor": "middle", dy: "10.5" }));
+        g.append(lb);
+        links.append(g);
+      }
+      const active = e.on || e.isNew;
+      g.setAttribute("class", `mos-lk ${cross ? "mos-x" : "mos-s"} ${active ? "mos-on" : "mos-off"}${e.isNew ? " mos-new" : ""}${state.sel === e.from || state.sel === e.to ? " mos-hl" : ""}`);
+      const p = g.querySelector("path.mos-ln")!;
+      p.setAttribute("d", d);
+      p.setAttribute("marker-end", `url(#${uid}-ah-${cross ? "x" : "s"})`);
+      const pk = g.querySelector<SVGElement>("circle.mos-pk");
+      if (pk) pk.style.display = active && state.presented ? "" : "none";
+      const lb = g.querySelector<SVGGElement>(".mos-lb")!;
+      const tx = lb.querySelector("text")!;
+      let t = cross ? `${e.fa} → ${e.ta}` : e.on ? "sous-agent" : "";
+      if (e.isNew) t = cross ? `${e.fa} invoque ${e.ta}` : "nouveau sous-agent";
+      tx.textContent = t;
+      lb.style.display = t ? "" : "none";
+      const w = Math.max(30, t.length * 6.3 + 12);
+      const rect = lb.querySelector("rect")!;
+      rect.setAttribute("width", String(w)); rect.setAttribute("x", String(-w / 2));
+      lb.setAttribute("transform", `translate(${mx.toFixed(1)},${(my - 7.5).toFixed(1)})`);
+    }
+    links.querySelectorAll<SVGGElement>("g.mos-lk").forEach((g) => { if (!want.has(g.id)) g.remove(); });
+  }
+
+  function detail() {
+    const s = state.sel ? byKey(state.sel) : null;
+    aside.replaceChildren();
+    if (!s) { aside.append(el("div", "mos-muted", "Clique sur un bureau pour voir le détail de la session.")); return; }
+    aside.append(el("h4", null, s.title));
+    const dl = el("dl");
+    const rows: [string, string][] = [
+      ["Pôle", s.agentId],
+      ["Rôle", RL[s.role]],
+      ["État", LBL[s.s] + (s.raw ? ` (${s.raw})` : "")],
+      ["Pilote", s.owner ? s.owner + (s.ownerType === "agent" ? " (agent)" : "") : "—"],
+      ["Activité", ago(s.upd)],
+      ["Tokens", s.tok != null ? Number(s.tok).toLocaleString("fr-FR") : "—"],
+      ["Coût estimé", s.cost != null ? "$" + Number(s.cost).toFixed(3) : "—"],
+    ];
+    for (const [k, v] of rows) dl.append(el("dt", null, k), el("dd", null, v));
+    aside.append(dl);
+    if (s.head) aside.append(el("div", "mos-hlbox", s.head));
+
+    const kids = state.sessions.filter((x) => x.by === s.key);
+    if (s.by || kids.length) {
+      const rd = el("dl");
+      const relBtn = (k: string, txt: string) => { const b = el("button", "mos-rel", txt); b.type = "button"; b.addEventListener("click", () => select(k)); return b; };
+      if (s.by) {
+        rd.append(el("dt", null, "Invoquée par"));
+        const dd = el("dd");
+        dd.append(byKey(s.by) ? relBtn(s.by, shortK(s.by)) : document.createTextNode(shortK(s.by)));
+        rd.append(dd);
+      }
+      if (kids.length) {
+        rd.append(el("dt", null, "A invoqué"));
+        const dk = el("dd");
+        kids.slice(0, 8).forEach((k, i) => { if (i) dk.append(el("br")); dk.append(relBtn(k.key, `${k.agentId} · ${k.title} (${LBL[k.s]})`)); });
+        if (kids.length > 8) dk.append(el("br"), document.createTextNode(`+${kids.length - 8} autres`));
+        rd.append(dk);
+      }
+      aside.append(rd);
+    }
+
+    const acts = el("div", "mos-acts");
+    const dock = host.dock;
+    if (dock) {
+      const docked = dock.openSessionKey === s.key;
+      const b = el("button", "mos-primary", docked ? "Ouverte à côté ✓" : "Ouvrir à côté");
+      b.type = "button"; b.disabled = docked;
+      b.addEventListener("click", () => {
+        try {
+          dock.openSession({ sessionKey: s.key, agentId: s.agentId, label: s.title, context: { page: PAGE_ID, detail: { agent: s.agentId } } });
+        } catch (e) { b.textContent = "Ouverture impossible"; b.title = e instanceof Error ? e.message : String(e); }
+      });
+      acts.append(b);
+    }
+    const op = el("button", dock ? null : "mos-primary", "Aller à la session");
+    op.type = "button";
+    op.addEventListener("click", () => {
+      try { host.sessions.open({ sessionKey: s.key, agentId: s.agentId }); }
+      catch (e) { op.textContent = "Ouverture impossible"; op.title = e instanceof Error ? e.message : String(e); }
+    });
+    acts.append(op);
+    aside.append(acts);
+  }
+
+  render();
+
+  return {
+    setPresented(p: boolean) {
+      state.presented = p;
+      root.classList.toggle("mos-paused", !p);
+      if (p) { void sub?.refresh().catch(() => {}); render(); }
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      clearInterval(fallback); clearInterval(expiry); clearInterval(clock);
+      if (debounce) clearTimeout(debounce);
+      if (rz) cancelAnimationFrame(rz);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("resize", reflow);
+      reduceMq?.removeEventListener?.("change", onMotion);
+      ro?.disconnect();
+      offChanged(); offHost();
+      sub?.dispose(); sub = null;
+      root.remove();
+    },
+  };
+}
+
+export default defineControlUiPlugin({
+  id: PLUGIN_ID,
+  activate(host) {
+    host.ui.registerNavigation({ id: PAGE_ID, label: "Open space", page: { id: PAGE_ID }, icon: "users" });
+    host.ui.registerPage({
+      id: PAGE_ID,
+      label: "Open space",
+      mount(container, context) {
+        const view = mountOpenSpace(container, context.host, context.signal, context.presented);
+        if (!context.presented) view.setPresented(false);
+        const onAbort = () => view.dispose();
+        context.signal.addEventListener("abort", onAbort, { once: true });
+        return {
+          update(next) { view.setPresented(next.presented); },
+          dispose() { context.signal.removeEventListener("abort", onAbort); view.dispose(); },
+        };
+      },
+    });
+  },
+});

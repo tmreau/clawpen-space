@@ -1,0 +1,23 @@
+{
+  "id": "make-open-space",
+  "name": "Open space",
+  "description": "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
+  "version": "0.1.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "activation": {
+    "onStartup": true
+  },
+  "controlUi": {
+    "entry": "dist/control-ui/511760a56a74e3c1591f3fd451faf619fc214ecd026898027d57e149fc762ce8/index.js",
+    "styles": [
+      "dist/control-ui/511760a56a74e3c1591f3fd451faf619fc214ecd026898027d57e149fc762ce8/index.css"
+    ]
+  },
+  "contracts": {
+    "tools": []
+  }
+}

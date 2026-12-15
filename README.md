@@ -1,0 +1,34 @@
+# Open space (`make-open-space`)
+
+Plugin OpenClaw « feature plugin » qui ajoute une page native **Open space** dans la barre latérale du Control UI.
+
+- Une pièce par agent (`host.agents`), un bureau par session (`host.sessions.observe`) avec personnage pixel-art (session, sous-agent, robot pour une automation).
+- États : au travail, en attente, bloquée/interrompue, en pause. Métriques, légende, panneau de détail.
+- Liens d'invocation (`spawnedBy`, ou `parentSessionKey` pour les clés `:subagent:`) : flèches SVG courbes animées, accent entre agents différents, vertes dans le même agent ; sélecteur en cours (par défaut) / + récents (< 15 min) / tous / masqués ; flash « main invoque doc » à l'apparition d'un enfant.
+- Temps réel : la requête observée de l'hôte suit les événements de session ; un rafraîchissement anti-rebond est forcé sur l'événement Gateway `sessions.changed`, avec un secours toutes les 12 s (onglet visible et page affichée).
+- « Ouvrir à côté » via `host.dock.openSession` si l'hôte le propose, et « Aller à la session » via `host.sessions.open`.
+
+Aucune opération serveur ni outil d'agent : `src/index.ts` ne déclare qu'un contrat vide.
+
+## Installer depuis GitHub
+
+```sh
+openclaw plugins install git:github.com/tmreau/clawpen-space
+# ou une version précise
+openclaw plugins install git:github.com/tmreau/clawpen-space@<tag-ou-commit>
+```
+
+Mise à jour : `openclaw plugins update make-open-space`.
+
+Le dossier `dist/` est versionné : l'installation depuis git ne lance pas de build.
+
+## Développer
+
+```sh
+npm install
+npm run build      # régénère dist/ et le manifeste, à committer
+npm run validate
+openclaw plugins install --force .
+```
+
+Après une modification côté navigateur : `npm run build`, puis **Plugins → Advanced → Customize UI → Reload plugin UI**.
