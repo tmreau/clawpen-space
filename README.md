@@ -19,7 +19,7 @@ openclaw plugins install git:github.com/tmreau/clawpen-space
 openclaw plugins install git:github.com/tmreau/clawpen-space@<tag-ou-commit>
 ```
 
-Mise à jour : `openclaw plugins update clawpen-space`.
+Mise à jour à chaud : `openclaw plugins install --force git:github.com/tmreau/clawpen-space` (`openclaw plugins update clawpen-space` exige que la gateway soit arrêtée).
 
 Le dossier `dist/` est versionné : l'installation depuis git ne lance pas de build.
 
