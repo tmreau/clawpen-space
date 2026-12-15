@@ -57,11 +57,14 @@ type Pt = { x: number; y: number };
 type Dir = "px" | "nx" | "py" | "ny";
 type Pole = { idx: number; ox: number; oy: number; director: boolean; aisle: number };
 type Seat = { pole: number; i: number; tile: Pt; desk: Pt; face: Dir };
-type Mode = "enter" | "sit" | "leave";
+type Mode = "walk" | "rest" | "leave";
+type Activity = "desk" | "sofa" | "bar" | "pingpong" | "babyfoot" | "pillow" | "snack";
+/** Place où un personnage peut se poser : bureau de pôle ou spot de la zone de détente. */
+type Spot = { id: string; pos: Pt; face: Dir; pose: "sit" | "stand"; lift: number; act: Activity; pole?: number; seat?: number; office?: boolean };
 type Look = { hair: string; hairStyle: number; skin: string; shirt: string; pants: string; suit: boolean; robot: boolean; accent: string };
 type Ch = {
   key: string;
-  seat: Seat | null;
+  spot: Spot | null;
   pos: Pt;
   path: Pt[];
   mode: Mode;
@@ -98,11 +101,120 @@ function seatsOf(p: Pole): Seat[] {
 }
 const SEATS: Seat[][] = POLES.map(seatsOf);
 
-function pathTo(seat: Seat): Pt[] {
-  const p = POLES[seat.pole]!;
-  const c = { x: seat.tile.x + 0.5, y: seat.tile.y + 0.5 };
-  return [ENTRY, { x: DOOR_X, y: p.aisle }, { x: c.x, y: p.aisle }, c];
+// ---------- Circulation : grille, obstacles, A* ----------
+const blocked = new Uint8Array(W * D);
+const tcost = new Float32Array(W * D).fill(1);
+const inside = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < D;
+function blockRect(x0: number, y0: number, x1: number, y1: number, c = 0) {
+  for (let x = Math.floor(x0 + 0.02); x <= Math.floor(x1 - 0.02); x++) {
+    for (let y = Math.floor(y0 + 0.02); y <= Math.floor(y1 - 0.02); y++) {
+      if (!inside(x, y)) continue;
+      if (c) tcost[y * W + x] = Math.max(tcost[y * W + x]!, c);
+      else blocked[y * W + x] = 1;
+    }
+  }
 }
+/** Cloisons vitrées du bureau de direction : x = 9 (porte en y = 6) et y = 8. */
+function wallBetween(ax: number, ay: number, bx: number, by: number): boolean {
+  if (ay === by && Math.min(ax, bx) === 8 && Math.max(ax, bx) === 9 && ay < 8 && ay !== 6) return true;
+  if (ax === bx && Math.min(ay, by) === 7 && Math.max(ay, by) === 8 && ax < 9) return true;
+  return false;
+}
+function astar(sx0: number, sy0: number, gx: number, gy: number): Pt[] | null {
+  const N = W * D, start = sy0 * W + sx0, goal = gy * W + gx;
+  const g = new Float32Array(N).fill(Infinity), from = new Int32Array(N).fill(-1), done = new Uint8Array(N);
+  const open: number[] = [start];
+  g[start] = 0;
+  const hfn = (i: number) => { const dx = Math.abs((i % W) - gx), dy = Math.abs(Math.floor(i / W) - gy); return Math.max(dx, dy) + 0.41 * Math.min(dx, dy); };
+  while (open.length) {
+    let bi = 0;
+    for (let k = 1; k < open.length; k++) if (g[open[k]!]! + hfn(open[k]!) < g[open[bi]!]! + hfn(open[bi]!)) bi = k;
+    const cur = open.splice(bi, 1)[0]!;
+    if (cur === goal) break;
+    if (done[cur]) continue;
+    done[cur] = 1;
+    const cx = cur % W, cy = Math.floor(cur / W);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        if (!dx && !dy) continue;
+        const nx = cx + dx, ny = cy + dy;
+        if (!inside(nx, ny)) continue;
+        const ni = ny * W + nx;
+        if (blocked[ni] && ni !== goal) continue;
+        if (dx && dy) {
+          // Pas de diagonale qui coupe un coin d'obstacle ou une cloison.
+          if (blocked[cy * W + nx] || blocked[ny * W + cx]) continue;
+          if (wallBetween(cx, cy, nx, cy) || wallBetween(nx, cy, nx, ny) || wallBetween(cx, cy, cx, ny) || wallBetween(cx, ny, nx, ny)) continue;
+        } else if (wallBetween(cx, cy, nx, ny)) continue;
+        const ng = g[cur]! + (dx && dy ? 1.41 : 1) * tcost[ni]!;
+        if (ng < g[ni]!) { g[ni] = ng; from[ni] = cur; open.push(ni); }
+      }
+    }
+  }
+  if (from[goal] === -1 && goal !== start) return null;
+  const out: Pt[] = [];
+  for (let c = goal; c !== start && c !== -1; c = from[c]!) out.push({ x: (c % W) + 0.5, y: Math.floor(c / W) + 0.5 });
+  return out.reverse();
+}
+const tileOf = (p: Pt) => ({ x: Math.min(W - 1, Math.max(0, Math.floor(p.x))), y: Math.min(D - 1, Math.max(0, Math.floor(p.y))) });
+/** Chemin de `from` jusqu'au point `to` (dernier point exact). */
+function route(from: Pt, to: Pt): Pt[] {
+  const a = tileOf(from), b = tileOf(to);
+  if (a.x === b.x && a.y === b.y) return [to];
+  const r = astar(a.x, a.y, b.x, b.y);
+  if (!r) return [to];
+  r.pop();
+  return [...r, to];
+}
+
+// Obstacles : bureaux des îlots (les chaises restent franchissables mais coûteuses).
+for (const p of POLES) {
+  blockRect(p.ox + 1, p.oy, p.ox + 3, p.oy + 3);
+  blockRect(p.ox, p.oy, p.ox + 1, p.oy + 3, 4);
+  blockRect(p.ox + 3, p.oy, p.ox + 4, p.oy + 3, 4);
+}
+// Obstacles : mobilier (mêmes emprises que le décor dessiné dans mountHotel).
+for (const r of [
+  [5.6, 0, 8.6, 0.55], [0, 0, 1, 1], [8, 7, 9, 8], [0.05, 4.2, 1, 5.2], [7.2, 1.1, 8.2, 2.1], [0.05, 5.3, 0.95, 7.3], [7.3, 4.2, 8.3, 5.1],
+  [19, 0, 24.6, 1], [19.9, 1.6, 20.3, 2], [21.1, 1.6, 21.5, 2], [22.3, 1.6, 22.7, 2],
+  [10.45, 0.35, 10.95, 0.85], [11.35, 0.2, 12.15, 1], [16.7, 0.6, 17.1, 1], [27, 0, 28, 1],
+  [17.5, 4.2, 20.5, 5.8], [23.6, 7.4, 25.6, 8.4], [26.8, 7.7, 27.6, 8.5], [27.1, 9.5, 27.5, 9.9],
+  [22.6, 12.2, 24.6, 13.1], [25.1, 12.2, 26.1, 13.1], [21.8, 14.1, 22.7, 16.1], [23.3, 14.3, 25, 15.8],
+  [25.75, 15.55, 26.45, 16.25], [26.55, 16.65, 27.25, 17.35], [25.45, 17.55, 26.15, 18.25],
+  [23.2, 18.3, 25.2, 19.2], [27.3, 12.8, 27.7, 13.2], [27, 18.6, 28, 19.6], [0, 9.6, 1, 10.6], [0, 20, 1, 21], [21, 20, 22, 21], [21.6, 17.6, 22.6, 18.6],
+] as const) blockRect(r[0], r[1], r[2], r[3]);
+
+// Spots de la zone de détente (dans l'ordre de préférence) et du bureau de direction.
+const LOUNGE: Spot[] = [
+  { id: "sofa-a1", pos: { x: 23.1, y: 12.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "sofa-a2", pos: { x: 24.1, y: 12.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "pp-1", pos: { x: 17.05, y: 5.0 }, face: "px", pose: "stand", lift: 0, act: "pingpong" },
+  { id: "pp-2", pos: { x: 20.95, y: 5.0 }, face: "nx", pose: "stand", lift: 0, act: "pingpong" },
+  { id: "bar-1", pos: { x: 20.1, y: 1.8 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
+  { id: "sofa-b1", pos: { x: 22.35, y: 14.6 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
+  { id: "bf-1", pos: { x: 24.6, y: 7.05 }, face: "py", pose: "stand", lift: 0, act: "babyfoot" },
+  { id: "bf-2", pos: { x: 24.6, y: 8.85 }, face: "ny", pose: "stand", lift: 0, act: "babyfoot" },
+  { id: "arm-1", pos: { x: 25.6, y: 12.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "bar-2", pos: { x: 21.3, y: 1.8 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
+  { id: "sofa-b2", pos: { x: 22.35, y: 15.6 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
+  { id: "pil-1", pos: { x: 26.1, y: 15.9 }, face: "ny", pose: "sit", lift: 3, act: "pillow" },
+  { id: "sofa-c1", pos: { x: 23.7, y: 18.82 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "bar-3", pos: { x: 22.5, y: 1.8 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
+  { id: "ice", pos: { x: 26.35, y: 8.1 }, face: "px", pose: "stand", lift: 0, act: "snack" },
+  { id: "sofa-c2", pos: { x: 24.7, y: 18.82 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "pil-2", pos: { x: 26.9, y: 17.0 }, face: "nx", pose: "sit", lift: 3, act: "pillow" },
+  { id: "cooler", pos: { x: 10.7, y: 1.3 }, face: "ny", pose: "stand", lift: 0, act: "snack" },
+  { id: "pil-3", pos: { x: 25.8, y: 17.9 }, face: "ny", pose: "sit", lift: 3, act: "pillow" },
+];
+const OFFICE_LOUNGE: Spot[] = [
+  { id: "throne", pos: { x: 7.7, y: 1.75 }, face: "py", pose: "sit", lift: 10, act: "sofa", office: true },
+  { id: "off-sofa1", pos: { x: 0.6, y: 5.8 }, face: "px", pose: "sit", lift: 9, act: "sofa", office: true },
+  { id: "off-sofa2", pos: { x: 0.6, y: 6.8 }, face: "px", pose: "sit", lift: 9, act: "sofa", office: true },
+  { id: "off-arm", pos: { x: 7.8, y: 4.72 }, face: "py", pose: "sit", lift: 9, act: "sofa", office: true },
+];
+const DESK_SPOTS: Spot[][] = SEATS.map((list) => list.map((st) => ({
+  id: `desk-${st.pole}-${st.i}`, pos: { x: st.tile.x + 0.5, y: st.tile.y + 0.5 }, face: st.face, pose: "sit" as const, lift: 8, act: "desk" as const, pole: st.pole, seat: st.i,
+})));
 
 const sx = (x: number, y: number) => (x - y) * HW + OX;
 const sy = (x: number, y: number) => (x + y) * HH + OY;
@@ -349,7 +461,7 @@ function hcSofa(x0: number, y0: number, len: number, facing: Facing, leather = "
   // Accoudoir de devant.
   if (px) box(x0, y1 - arm, x1, y1, 10, 3, leather, g, { top: shade(leather, 1.18) });
   else box(x1 - arm, y0, x1, y1, 10, 3, leather, g, { top: shade(leather, 1.18) });
-  return { el: g, d: (x0 + x1) / 2 + (y0 + y1) / 2 + 0.3 };
+  return { el: g, d: (x0 + x1) / 2 + (y0 + y1) / 2 };
 }
 
 /** Trône (rare Habbo) : cadre doré, velours rouge, couronne. Tourné vers +y. */
@@ -662,9 +774,10 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
 
   // ---------- Personnages ----------
   const chars = new Map<string, Ch>();
-  const seatOwner: (string | null)[][] = POLES.map(() => new Array(SEATS_PER_POLE).fill(null));
+  const taken = new Map<string, string>(); // spot.id → clé de session
   let selected: string | null = null;
   let initialized = false;
+  let instantNext = false;
   let hostPaused = false;
   let hidden = false;
   try { hidden = localStorage.getItem(STORE_KEY) === "1"; } catch { /* stockage indisponible */ }
@@ -677,6 +790,16 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   const ids = new WeakMap<Element, number>();
   let nextId = 1;
   const idOf = (e: Element) => { let v = ids.get(e); if (v == null) { v = nextId++; ids.set(e, v); } return v; };
+
+  // Balle de ping-pong (visible quand deux joueurs sont en place).
+  const ball = sv("circle", { r: 1.8, fill: "#ffffff", stroke: OUTLINE, "stroke-width": 0.6, class: "mos-h-ball" });
+  {
+    const a = at(17.6, 5.0, 16), b = at(20.4, 5.0, 16), m = at(19, 5.0, 26);
+    const mo = sv("animateMotion", { dur: "1.1s", repeatCount: "indefinite", path: `M${a[0]},${a[1]} Q${m[0]},${m[1] - 10} ${b[0]},${b[1]} Q${m[0]},${m[1] - 10} ${a[0]},${a[1]}` });
+    ball.append(mo);
+    ball.style.display = "none";
+    signL.append(ball);
+  }
 
   function lookOf(s: HotelSession): Look {
     const h = hash(s.key);
@@ -701,17 +824,20 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     const b = sv("g", { class: "mos-h-body" });
     const bubble = sv("g", { class: "mos-h-bub" });
     g.append(sv("title"), ring, shadow, b, bubble);
-    const ch: Ch = { key: s.key, seat: null, pos: { ...OUTSIDE }, path: [], mode: "sit", dir: "px", look: lookOf(s), data: s, g, body: b, bubble, spriteKey: "", stepT: 0, alpha: 1, note: null };
+    const ch: Ch = { key: s.key, spot: null, pos: { ...OUTSIDE }, path: [], mode: "rest", dir: "px", look: lookOf(s), data: s, g, body: b, bubble, spriteKey: "", stepT: 0, alpha: 1, note: null };
     const pick = () => opts.onSelect(s.key);
     g.addEventListener("click", pick);
     g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
     return ch;
   }
 
+  const resting = (ch: Ch) => ch.mode === "rest" && !!ch.spot;
+
   function paint(ch: Ch) {
-    const sit = ch.mode === "sit";
+    const rest = resting(ch);
+    const sp = rest ? ch.spot! : null;
     const walking = ch.path.length > 0;
-    const pose = sit ? "sit" : walking ? (Math.floor(ch.stepT * 7) % 2 ? "w1" : "w2") : "stand";
+    const pose = sp?.pose === "sit" ? "sit" : walking ? (Math.floor(ch.stepT * 7) % 2 ? "w1" : "w2") : "stand";
     const { view, flip } = viewOf(ch.dir);
     const L = ch.look;
     const key = `${view}${flip ? 1 : 0}${pose}${L.shirt}${L.robot}`;
@@ -726,17 +852,17 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
         };
       ch.body.replaceChildren(drawAvatar(avatarRows(L, view, pose), pal, flip));
     }
-    const lift = sit ? 8 : 0;
+    const lift = sp ? sp.lift : 0;
     ch.body.setAttribute("transform", `translate(0,${-lift})`);
-    const rows = sit ? 22 : 25;
+    const rows = pose === "sit" ? 22 : 25;
     const top = -(rows + 1) * PX - lift - 5;
-    const label = ch.note ?? (sit ? BUBBLE[ch.data.s] : null);
+    // Bulle : note d'arrivée, état au bureau, rien en détente (l'activité suffit).
+    const label = ch.note ?? (sp?.act === "desk" ? BUBBLE[ch.data.s] : null);
     const bk = `${label}|${ch.data.s}|${top}`;
     if (ch.bubble.dataset.k !== bk) {
       ch.bubble.dataset.k = bk;
       ch.bubble.replaceChildren();
       if (label) {
-        // Bulle façon Habbo : blanche, contour sombre, petite queue.
         const w = ch.note ? label.length * 4.6 + 16 : 22;
         const y0 = top - 13;
         ch.bubble.append(
@@ -748,21 +874,22 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
         ch.bubble.append(t);
       }
     }
-    ch.g.classList.toggle("mos-h-work", sit && ch.data.s === "work");
-    ch.g.classList.toggle("mos-h-idle", sit && ch.data.s === "idle");
+    ch.g.classList.toggle("mos-h-work", !!sp && sp.act === "desk" && ch.data.s === "work");
+    ch.g.classList.toggle("mos-h-play", !!sp && (sp.act === "pingpong" || sp.act === "babyfoot"));
     ch.g.classList.toggle("mos-h-sel", selected === ch.key);
-    ch.g.setAttribute("aria-label", `${ch.data.title} — ${ch.data.agentId} · ${STATE_LABEL[ch.data.s]}`);
-    (ch.g.firstElementChild as SVGTitleElement).textContent = `${ch.data.title}\nPôle ${ch.data.agentId} · ${STATE_LABEL[ch.data.s]}${ch.data.by ? `\nInvoquée par ${ch.data.by.split(":")[1] ?? "?"}` : ""}`;
+    const where = sp ? (sp.act === "desk" ? "au bureau" : "en détente") : ch.mode === "leave" ? "sort" : "se déplace";
+    ch.g.setAttribute("aria-label", `${ch.data.title} — ${ch.data.agentId} · ${STATE_LABEL[ch.data.s]} · ${where}`);
+    (ch.g.firstElementChild as SVGTitleElement).textContent = `${ch.data.title}\nPôle ${ch.data.agentId} · ${STATE_LABEL[ch.data.s]} · ${where}${ch.data.by ? `\nInvoquée par ${ch.data.by.split(":")[1] ?? "?"}` : ""}`;
     ch.g.setAttribute("transform", `translate(${sx(ch.pos.x, ch.pos.y).toFixed(1)},${sy(ch.pos.x, ch.pos.y).toFixed(1)})`);
     ch.g.style.opacity = String(ch.alpha);
   }
 
-  function sitAt(ch: Ch, seat: Seat) {
-    ch.seat = seat;
-    ch.pos = { x: seat.tile.x + 0.5, y: seat.tile.y + 0.5 };
+  function placeAt(ch: Ch, spot: Spot) {
+    ch.spot = spot;
+    ch.pos = { ...spot.pos };
     ch.path = [];
-    ch.mode = "sit";
-    ch.dir = seat.face;
+    ch.mode = "rest";
+    ch.dir = spot.face;
     ch.note = null;
     ch.alpha = 1;
   }
@@ -773,27 +900,40 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     return dy >= 0 ? "py" : "ny";
   };
 
-  function freeSeat(pole: number, key: string): Seat | null {
-    const own = seatOwner[pole]!;
-    const i = own.indexOf(null);
-    if (i < 0) return null;
-    own[i] = key;
-    return SEATS[pole]![i]!;
+  const isActive = (s: HotelSession) => s.s !== "idle";
+  function grab(list: readonly Spot[], key: string): Spot | null {
+    for (const sp of list) if (!taken.has(sp.id)) { taken.set(sp.id, key); return sp; }
+    return null;
   }
-  function releaseSeat(ch: Ch) {
-    if (!ch.seat) return;
-    const own = seatOwner[ch.seat.pole]!;
-    if (own[ch.seat.i] === ch.key) own[ch.seat.i] = null;
+  function release(ch: Ch) {
+    if (ch.spot && taken.get(ch.spot.id) === ch.key) taken.delete(ch.spot.id);
+  }
+  /** Place voulue : bureau du pôle si la session est active, zone de détente sinon (bureau en secours). */
+  function wanted(s: HotelSession, pole: number): readonly Spot[][] {
+    const desk = DESK_SPOTS[pole]!;
+    if (isActive(s)) return [desk];
+    return pole === 0 ? [OFFICE_LOUNGE, LOUNGE, desk] : [LOUNGE, desk];
+  }
+  const fits = (sp: Spot | null, s: HotelSession, pole: number) =>
+    !!sp && (isActive(s) ? sp.act === "desk" && sp.pole === pole : sp.act !== "desk");
+
+  /** Envoie un personnage vers une place (marche si possible, sinon téléportation). */
+  function sendTo(ch: Ch, spot: Spot, instant: boolean) {
+    ch.spot = spot;
+    if (instant) { placeAt(ch, spot); return; }
+    const from = ch.mode === "rest" || ch.path.length ? ch.pos : ENTRY;
+    ch.path = ch.pos.y < 0 ? [ENTRY, ...route(ENTRY, spot.pos)] : route(from, spot.pos);
+    ch.mode = "walk";
+    kick();
   }
 
-  function leave(ch: Ch) {
-    releaseSeat(ch);
-    if (opts.reducedMotion() || paused()) { ch.g.remove(); chars.delete(ch.key); return; }
-    const back = ch.seat ? pathTo(ch.seat).slice(0, -1).reverse() : [ENTRY];
+  function leave(ch: Ch, instant: boolean) {
+    release(ch);
+    ch.spot = null;
+    if (instant) { ch.g.remove(); chars.delete(ch.key); return; }
     ch.mode = "leave";
     ch.note = null;
-    ch.path = [...back, OUTSIDE];
-    ch.seat = null;
+    ch.path = ch.pos.y < 0 ? [OUTSIDE] : [...route(ch.pos, ENTRY), OUTSIDE];
     kick();
   }
 
@@ -814,6 +954,8 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   function update(u: HotelUpdate) {
     lastU = u;
     if (hidden) return;
+    const instant = !initialized || instantNext || opts.reducedMotion() || paused();
+    instantNext = false;
     selected = u.selected;
     poleOf = assignPoles(u.agents, u.sessions);
     colorOf = new Map([...poleOf.entries()].map(([id, i]) => [id, AGENT_COLORS[i]!]));
@@ -821,55 +963,74 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     const rank: Record<HotelState, number> = { work: 0, wait: 1, block: 2, idle: 3 };
     const want = new Map(u.sessions.map((s) => [s.key, s]));
 
+    // 1. Sorties : sessions masquées (filtre, archivage) ou sans pôle.
     for (const ch of [...chars.values()]) {
       if (ch.mode === "leave") continue;
       const s = want.get(ch.key);
-      const pole = s ? poleOf.get(s.agentId) : undefined;
-      if (!s || pole == null || (ch.seat && ch.seat.pole !== pole)) leave(ch);
+      if (!s || poleOf.get(s.agentId) == null) leave(ch, instant);
     }
 
+    // 2. Déplacements : une session qui change d'état change de zone (bureau ⇄ détente).
     const queued = new Map<number, number>();
-    for (const s of [...u.sessions].sort((a, b) => rank[a.s] - rank[b.s])) {
+    const order = [...u.sessions].sort((a, b) => rank[a.s] - rank[b.s]);
+    for (const s of order) {
+      const ch = chars.get(s.key);
+      const pole = poleOf.get(s.agentId);
+      if (!ch || ch.mode === "leave" || pole == null) continue;
+      ch.data = s;
+      const nl = lookOf(s);
+      if (nl.shirt !== ch.look.shirt || nl.accent !== ch.look.accent) { ch.look = nl; ch.spriteKey = ""; }
+      if (fits(ch.spot, s, pole)) continue;
+      let next: Spot | null = null;
+      for (const list of wanted(s, pole)) { next = grab(list, s.key); if (next) break; }
+      // Pas de meilleure place libre : un inactif reste où il est ; un actif sans bureau patiente.
+      if (!next) { if (isActive(s)) queued.set(pole, (queued.get(pole) ?? 0) + 1); continue; }
+      if (next.act === "desk" && ch.spot?.act === "desk" && !isActive(s) && ch.spot.pole === pole) { taken.delete(next.id); continue; }
+      release(ch);
+      sendTo(ch, next, instant);
+    }
+
+    // 3. Entrées : toute session qui devient visible entre par la porte.
+    for (const s of order) {
       const pole = poleOf.get(s.agentId);
       if (pole == null) continue;
       let ch = chars.get(s.key);
-      if (ch && ch.mode === "leave") { ch.g.remove(); chars.delete(s.key); ch = undefined; }
-      if (ch) {
+      if (ch && ch.mode === "leave") {
+        // Elle revient avant d'être sortie : on lui redonne une place.
         ch.data = s;
-        const nl = lookOf(s);
-        if (nl.shirt !== ch.look.shirt || nl.accent !== ch.look.accent) { ch.look = nl; ch.spriteKey = ""; }
-        continue;
-      }
-      const seat = freeSeat(pole, s.key);
-      if (!seat) { queued.set(pole, (queued.get(pole) ?? 0) + 1); continue; }
-      ch = buildChar(s);
-      chars.set(s.key, ch);
-      objL.append(ch.g);
-      const walkIn = initialized && u.loaded && !!s.by && u.fresh.has(s.key) && !opts.reducedMotion() && !paused();
-      if (walkIn) {
-        ch.seat = seat;
-        ch.mode = "enter";
+      } else if (ch) continue;
+      let spot: Spot | null = null;
+      for (const list of wanted(s, pole)) { spot = grab(list, s.key); if (spot) break; }
+      if (!spot) { queued.set(pole, (queued.get(pole) ?? 0) + 1); if (ch) continue; else continue; }
+      if (!ch) {
+        ch = buildChar(s);
+        chars.set(s.key, ch);
+        objL.append(ch.g);
+        if (instant) { placeAt(ch, spot); continue; }
         ch.pos = { ...OUTSIDE };
-        ch.path = pathTo(seat);
         ch.alpha = 0;
-        const from = s.by!.split(":")[1] ?? "?";
-        ch.note = from !== s.agentId ? `envoyé par ${from}` : "nouveau sous-agent";
-        kick();
-      } else sitAt(ch, seat);
+        if (s.by && u.fresh.has(s.key)) {
+          const from = s.by.split(":")[1] ?? "?";
+          ch.note = from !== s.agentId ? `envoyé par ${from}` : "nouveau sous-agent";
+        }
+      }
+      sendTo(ch, spot, instant);
     }
     if (u.loaded) initialized = true;
 
-    // Couleurs d'agent : chaises, tapis, plaques, légende.
+    // Décor dépendant des agents : chaises, tapis, plaques, légende, écrans.
     const poleColor = new Map<number, string>();
     for (const [, i] of poleOf) poleColor.set(i, AGENT_COLORS[i]!);
     paintChairs(poleColor);
     const agentOfPole = new Map([...poleOf.entries()].map(([id, i]) => [i, id]));
-    const counts = new Map<number, { n: number; busy: number }>();
+    const counts = new Map<number, { n: number; busy: number; chill: number }>();
     for (const ch of chars.values()) {
-      if (!ch.seat || ch.mode === "leave") continue;
-      const c = counts.get(ch.seat.pole) ?? { n: 0, busy: 0 };
-      c.n++; if (ch.data.s === "work") c.busy++;
-      counts.set(ch.seat.pole, c);
+      if (ch.mode === "leave") continue;
+      const pole = poleOf.get(ch.data.agentId);
+      if (pole == null) continue;
+      const c = counts.get(pole) ?? { n: 0, busy: 0, chill: 0 };
+      if (ch.spot?.act === "desk") { c.n++; if (ch.data.s === "work") c.busy++; } else c.chill++;
+      counts.set(pole, c);
     }
     legend.replaceChildren();
     POLES.forEach((p, i) => {
@@ -882,7 +1043,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
       sg.title.textContent = p.director ? `DIRECTION · ${name}` : name;
       const c = counts.get(i);
       const q = queued.get(i) ?? 0;
-      sg.sub.textContent = id ? `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${q ? ` · +${q}` : ""}` : "";
+      sg.sub.textContent = id ? `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${c?.chill ? ` · ${c.chill} en détente` : ""}${q ? ` · +${q}` : ""}` : "";
       sg.title.setAttribute("y", id ? "1.5" : "4.5");
       sg.bg.setAttribute("height", id ? "20" : "14");
       sg.dot.setAttribute("fill", id ? col : "#c9c4ba");
@@ -899,20 +1060,14 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
         legend.append(it);
       }
     });
-    for (const dp of deskParts) {
-      const owner = seatOwner[dp.pole]![dp.seat];
-      const ch = owner ? chars.get(owner) : undefined;
-      const on = !!ch && ch.mode === "sit";
-      const col = on ? STATE_COLOR[ch!.data.s] : null;
-      dp.led.setAttribute("fill", col ?? "transparent");
-      dp.screen?.setAttribute("fill", col ?? "#2b3440");
-      dp.screen?.classList.toggle("mos-h-glow", on && ch!.data.s === "work");
-    }
+    refreshDecor();
 
     const unplaced = u.sessions.filter((s) => !poleOf.has(s.agentId)).length;
-    const seated = [...chars.values()].filter((c) => c.mode !== "leave").length;
+    const present = [...chars.values()].filter((c) => c.mode !== "leave");
+    const chill = present.filter((c) => c.spot && c.spot.act !== "desk").length;
     const nq = [...queued.values()].reduce((a, b) => a + b, 0);
-    info.textContent = `${seated} personnage${seated > 1 ? "s" : ""}` + (nq ? ` · ${nq} sans bureau libre` : "") + (unplaced ? ` · ${unplaced} session${unplaced > 1 ? "s" : ""} d'agents sans pôle` : "");
+    info.textContent = `${present.length} personnage${present.length > 1 ? "s" : ""}${chill ? ` · ${chill} en détente` : ""}`
+      + (nq ? ` · ${nq} sans place libre` : "") + (unplaced ? ` · ${unplaced} session${unplaced > 1 ? "s" : ""} d'agents sans pôle` : "");
     const sel = selected ? chars.get(selected) : undefined;
     caption.textContent = sel ? `Sélection : ${sel.data.title} — pôle ${sel.data.agentId} · ${STATE_LABEL[sel.data.s]} (détail dans le panneau en haut)` : "Clique sur un personnage pour le sélectionner.";
 
@@ -920,9 +1075,23 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     sortObjects();
   }
 
+  /** Écrans/LED des bureaux et balle de ping-pong, d'après les personnages en place. */
+  function refreshDecor() {
+    const at2 = new Map<string, Ch>();
+    for (const ch of chars.values()) if (resting(ch)) at2.set(ch.spot!.id, ch);
+    for (const dp of deskParts) {
+      const ch = at2.get(`desk-${dp.pole}-${dp.seat}`);
+      const col = ch ? STATE_COLOR[ch.data.s] : null;
+      dp.led.setAttribute("fill", col ?? "transparent");
+      dp.screen?.setAttribute("fill", col ?? "#2b3440");
+      dp.screen?.classList.toggle("mos-h-glow", !!ch && ch.data.s === "work");
+    }
+    ball.style.display = at2.has("pp-1") && at2.has("pp-2") && !opts.reducedMotion() ? "" : "none";
+  }
+
   function sortObjects() {
     const items: Obj[] = [...statics];
-    for (const ch of chars.values()) items.push({ el: ch.g, d: ch.pos.x + ch.pos.y + (ch.mode === "sit" ? 0.75 : 0.5) });
+    for (const ch of chars.values()) items.push({ el: ch.g, d: ch.pos.x + ch.pos.y + (resting(ch) ? 0.75 : 0.5) });
     items.sort((a, b) => a.d - b.d);
     const sig = items.map((i) => idOf(i.el)).join(",");
     if (sig === orderSig) return;
@@ -935,7 +1104,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     if (paused()) return;
     const dt = last ? Math.min(0.05, (t - last) / 1000) : 0.016;
     last = t;
-    let moving = false;
+    let moving = false, arrived = false;
     for (const ch of [...chars.values()]) {
       if (!ch.path.length) continue;
       moving = true;
@@ -949,15 +1118,16 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
         if (dist <= budget) { ch.pos = { ...tgt }; ch.path.shift(); budget -= dist; }
         else { ch.pos = { x: ch.pos.x + (dx / dist) * budget, y: ch.pos.y + (dy / dist) * budget }; budget = 0; }
       }
-      if (ch.mode === "enter") {
-        ch.alpha = Math.min(1, ch.alpha + dt * 3);
-        if (!ch.path.length && ch.seat) { sitAt(ch, ch.seat); if (lastU) update(lastU); }
-      } else if (ch.mode === "leave") {
+      if (ch.mode === "leave") {
         if (ch.pos.y < 0.3) ch.alpha = Math.max(0, ch.alpha - dt * 3);
         if (!ch.path.length) { ch.g.remove(); chars.delete(ch.key); continue; }
+      } else {
+        if (ch.alpha < 1) ch.alpha = Math.min(1, ch.alpha + dt * 3);
+        if (!ch.path.length && ch.spot) { placeAt(ch, ch.spot); arrived = true; }
       }
       paint(ch);
     }
+    if (arrived) refreshDecor();
     sortObjects();
     if (moving) kick();
     else last = 0;
@@ -971,10 +1141,11 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     if (raf) cancelAnimationFrame(raf);
     raf = 0; last = 0;
     for (const ch of [...chars.values()]) {
-      if (ch.mode === "enter" && ch.seat) sitAt(ch, ch.seat);
-      else if (ch.mode === "leave") { ch.g.remove(); chars.delete(ch.key); continue; }
+      if (ch.mode === "leave") { ch.g.remove(); chars.delete(ch.key); continue; }
+      if (ch.spot) placeAt(ch, ch.spot);
       paint(ch);
     }
+    refreshDecor();
     sortObjects();
   }
 
@@ -990,7 +1161,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     try { localStorage.setItem(STORE_KEY, hidden ? "1" : "0"); } catch { /* stockage indisponible */ }
     applyHidden();
     if (hidden) finishMoves();
-    else if (lastU) update(lastU);
+    else if (lastU) { instantNext = true; update(lastU); }
   });
   applyHidden();
   paintChairs(new Map());
@@ -1003,7 +1174,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
       hostPaused = p;
       root.classList.toggle("mos-paused", p);
       if (p) finishMoves();
-      else kick();
+      else { instantNext = true; kick(); }
     },
     dispose() {
       if (raf) cancelAnimationFrame(raf);

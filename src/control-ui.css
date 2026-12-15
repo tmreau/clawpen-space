@@ -117,11 +117,12 @@
 .mos-page .mos-h-ring{fill:none;stroke:transparent;stroke-width:2}
 .mos-page .mos-h-ch:hover .mos-h-ring,.mos-page .mos-h-ch:focus-visible .mos-h-ring{stroke:rgba(255,255,255,.95);fill:rgba(255,255,255,.25)}
 .mos-page .mos-h-ch.mos-h-sel .mos-h-ring{stroke:var(--accent);fill:color-mix(in srgb,var(--accent) 30%,transparent)}
-.mos-page .mos-h-ch.mos-h-idle .mos-h-body{opacity:.8}
+.mos-page .mos-h-ch.mos-h-play .mos-h-body>g{animation:mos-h-hop .5s ease-in-out infinite}
+@keyframes mos-h-hop{0%,100%{transform:translateY(0)}50%{transform:translateY(-1.5px)}}
 .mos-page .mos-h-ch.mos-h-work .mos-h-body>g{animation:mos-type .45s steps(2) infinite}
 .mos-page .mos-h-bubt{font:700 8px Verdana,sans-serif;fill:#1d1915}
 .mos-page .mos-h-note{font:700 6.8px Verdana,sans-serif;fill:#1d1915}
 .mos-page .mos-h-ch.mos-h-work .mos-h-bub{animation:mos-h-bob 1.2s ease-in-out infinite}
 .mos-page .mos-h-glow{filter:drop-shadow(0 0 2px #2fbf71)}
 @keyframes mos-h-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
-@media (prefers-reduced-motion:reduce){.mos-page .mos-h-blades,.mos-page .mos-h-ch .mos-h-body>g,.mos-page .mos-h-ch .mos-h-bub{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.mos-page .mos-h-ch.mos-h-play .mos-h-body>g,.mos-page .mos-h-blades,.mos-page .mos-h-ch .mos-h-body>g,.mos-page .mos-h-ch .mos-h-bub{animation:none!important}}
