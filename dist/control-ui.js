@@ -1,5 +1,6 @@
 import { defineControlUiPlugin, } from "openclaw/plugin-sdk/control-ui";
 import "./control-ui.css";
+import { mountHotel } from "./hotel.js";
 const PLUGIN_ID = "clawpen-space";
 const PAGE_ID = "open-space";
 const MAX_DESKS = 9;
@@ -218,7 +219,8 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
     const aside = el("aside", "mos-detail");
     aside.setAttribute("aria-live", "polite");
     wrap.append(fwrap, aside);
-    root.append(el("h1", null, "Open space"), top, wrap);
+    const hotel = mountHotel({ onSelect: (k) => select(k), reducedMotion: () => RM });
+    root.append(el("h1", null, "Open space"), top, wrap, hotel.el);
     container.append(root);
     syncModes();
     syncPeriods();
@@ -482,6 +484,14 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
             floor.append(el("div", "mos-more", `${hidden} session${hidden > 1 ? "s" : ""} plus ancienne${hidden > 1 ? "s" : ""} masquée${hidden > 1 ? "s" : ""}`));
         drawLinks(list);
         detail();
+        const nowF = Date.now();
+        hotel.update({
+            agents: state.agents,
+            sessions: vis,
+            selected: state.sel,
+            fresh: new Set([...fresh].filter(([, t]) => t > nowF).map(([k]) => k)),
+            loaded: state.loaded,
+        });
     }
     function anchor(key, agent) {
         const esc = (x) => (typeof window.CSS?.escape === "function" ? window.CSS.escape(x) : x.replace(/["\\]/g, "\\$&"));
@@ -649,6 +659,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         setPresented(p) {
             state.presented = p;
             root.classList.toggle("mos-paused", !p);
+            hotel.setPaused(!p);
             if (p) {
                 void sub?.refresh().catch(() => { });
                 render();
@@ -673,6 +684,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
             offHost();
             sub?.dispose();
             sub = null;
+            hotel.dispose();
             root.remove();
         },
     };
