@@ -108,7 +108,10 @@
 .mos-page .mos-h-sign{font:700 8.5px Verdana,var(--font-body,sans-serif);fill:#1d1915}
 .mos-page .mos-h-sign2{font:6.8px Verdana,var(--font-body,sans-serif);fill:#5a5650}
 .mos-page .mos-h-doorsign{font:700 7px Verdana,sans-serif;fill:#1d1915;letter-spacing:.08em}
-.mos-page .mos-h-neon{font:700 12px var(--font-mono,monospace);fill:#ff5fd2;filter:drop-shadow(0 0 3px #ff5fd2)}
+.mos-page .mos-h-neon{font:700 9px var(--font-mono,monospace);fill:#ff7ad9;filter:drop-shadow(0 0 2px #ff5fd2)}
+.mos-page .mos-h-neon2{font:700 5px Verdana,sans-serif;fill:#9fe8ff;filter:drop-shadow(0 0 1.5px #38c8ff)}
+.mos-page .mos-h-blades{transform-box:view-box;animation:mos-h-spin 1.1s linear infinite}
+@keyframes mos-h-spin{to{transform:rotate(360deg)}}
 .mos-page .mos-h-free{opacity:.6}
 .mos-page .mos-h-ch{cursor:pointer;outline:none}
 .mos-page .mos-h-ring{fill:none;stroke:transparent;stroke-width:2}
@@ -121,4 +124,4 @@
 .mos-page .mos-h-ch.mos-h-work .mos-h-bub{animation:mos-h-bob 1.2s ease-in-out infinite}
 .mos-page .mos-h-glow{filter:drop-shadow(0 0 2px #2fbf71)}
 @keyframes mos-h-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
-@media (prefers-reduced-motion:reduce){.mos-page .mos-h-ch .mos-h-body>g,.mos-page .mos-h-ch .mos-h-bub{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.mos-page .mos-h-blades,.mos-page .mos-h-ch .mos-h-body>g,.mos-page .mos-h-ch .mos-h-bub{animation:none!important}}

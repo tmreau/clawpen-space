@@ -235,24 +235,7 @@ function plant(x: number, y: number, big = false): Obj {
   return { el: g, d: x + y + 1 };
 }
 
-function sofa(x0: number, y0: number, x1: number, y1: number, color: string, backSide: "x" | "y"): Obj {
-  const g = sv("g");
-  box(x0, y0, x1, y1, 7, 0, color, g);
-  if (backSide === "x") box(x1 - 0.25, y0, x1, y1, 9, 7, shade(color, 0.92), g);
-  else box(x0, y1 - 0.25, x1, y1, 9, 7, shade(color, 0.92), g);
-  return { el: g, d: (x0 + x1) / 2 + (y0 + y1) / 2 + 0.2 };
-}
 
-function beanbag(x: number, y: number, color: string): Obj {
-  const [cx, cy] = at(x + 0.5, y + 0.5);
-  const g = sv("g");
-  g.append(
-    sv("ellipse", { cx, cy: cy - 4, rx: 13, ry: 7.5, fill: shade(color, 0.75), stroke: OUTLINE, "stroke-width": 0.9 }),
-    sv("ellipse", { cx: cx - 1, cy: cy - 8, rx: 11, ry: 7, fill: color, stroke: OUTLINE, "stroke-width": 0.9 }),
-    sv("ellipse", { cx: cx - 4, cy: cy - 11, rx: 4, ry: 2, fill: shade(color, 1.35) }),
-  );
-  return { el: g, d: x + y + 1 };
-}
 
 function pingPong(x0: number, y0: number): Obj {
   const g = sv("g");
@@ -278,21 +261,16 @@ function babyfoot(x0: number, y0: number): Obj {
   return { el: g, d: x0 + 1 + y0 + 0.5 + 0.5 };
 }
 
-function arcade(x: number, y: number): Obj {
-  const g = box(x + 0.15, y + 0.15, x + 0.85, y + 0.85, 34, 0, "#5b2bbf");
-  // Écran sur la face avant (côté +y).
-  g.append(poly([at(x + 0.25, y + 0.85, 18), at(x + 0.75, y + 0.85, 18), at(x + 0.75, y + 0.85, 29), at(x + 0.25, y + 0.85, 29)], { fill: "#16f2c4", stroke: OUTLINE, "stroke-width": 0.8 }));
-  g.append(poly([at(x + 0.2, y + 0.85, 31), at(x + 0.8, y + 0.85, 31), at(x + 0.8, y + 0.85, 34), at(x + 0.2, y + 0.85, 34)], { fill: "#ffcf3f" }));
-  g.append(box(x + 0.2, y + 0.85, x + 0.8, y + 1.05, 2, 14, "#3a1c80"));
-  return { el: g, d: x + y + 1 };
-}
-
 function counter(x0: number, x1: number): Obj {
   const g = sv("g");
   box(x0, 0, x1, 1, 14, 0, "#f4f1ea", g, { top: "#c7a074" });
   // Machine à café + mugs.
-  box(x0 + 0.4, 0.15, x0 + 1.1, 0.7, 12, 14, "#2c2c2c", g);
-  g.append(poly([at(x0 + 0.55, 0.7, 18), at(x0 + 0.95, 0.7, 18), at(x0 + 0.95, 0.7, 23), at(x0 + 0.55, 0.7, 23)], { fill: "#e5484d" }));
+  // Mochamaster (cafetière Habbo).
+  box(x0 + 0.4, 0.15, x0 + 1.1, 0.7, 4, 14, "#5a3a22", g);
+  box(x0 + 0.45, 0.2, x0 + 0.75, 0.65, 14, 18, "#efe2c6", g);
+  box(x0 + 0.4, 0.15, x0 + 1.1, 0.7, 3, 32, "#5a3a22", g);
+  box(x0 + 0.8, 0.3, x0 + 1.0, 0.55, 7, 18, "#cfe8f7", g);
+  g.append(sv("circle", { cx: at(x0 + 0.6, 0.65, 24)[0], cy: at(x0 + 0.6, 0.65, 24)[1], r: 1.4, fill: "#e5484d" }));
   box(x0 + 1.5, 0.3, x0 + 1.7, 0.5, 4, 14, "#ffffff", g);
   box(x0 + 1.9, 0.35, x0 + 2.1, 0.55, 4, 14, "#3d7bfd", g);
   // Frigo.
@@ -329,11 +307,172 @@ function bookshelf(x0: number, x1: number): Obj {
   return { el: g, d: (x0 + x1) / 2 + 0.3 };
 }
 
-function floorLamp(x: number, y: number): Obj {
-  const g = box(x + 0.42, y + 0.42, x + 0.58, y + 0.58, 30, 0, "#3b3b3b");
-  const [cx, cy] = at(x + 0.5, y + 0.5, 30);
-  g.append(poly([[cx - 7, cy + 2], [cx + 7, cy + 2], [cx + 4, cy - 8], [cx - 4, cy - 8]], { fill: "#ffe7a3", stroke: OUTLINE, "stroke-width": 0.9 }));
+
+
+// ---------- Mobis façon Habbo Hotel ----------
+type Facing = "px" | "py"; // on s'assoit vers +x (dossier côté x0) ou vers +y (dossier côté y0)
+
+/** Canapé Club (HC) : cuir capitonné, accoudoirs roulés, clous dorés, pieds en bois. len = nombre de places. */
+function hcSofa(x0: number, y0: number, len: number, facing: Facing, leather = "#6e3b1f"): Obj {
+  const g = sv("g");
+  const px = facing === "px";
+  const x1 = px ? x0 + 0.9 : x0 + len, y1 = px ? y0 + len : y0 + 0.9;
+  for (const [fx, fy] of [[x0 + 0.08, y0 + 0.08], [x1 - 0.16, y0 + 0.08], [x0 + 0.08, y1 - 0.16], [x1 - 0.16, y1 - 0.16]] as const) box(fx, fy, fx + 0.08, fy + 0.08, 3, 0, "#3a2412", g);
+  const bt = 0.28; // épaisseur du dossier
+  const arm = 0.2;
+  // Dossier capitonné.
+  if (px) box(x0, y0, x0 + bt, y1, 24, 3, shade(leather, 0.95), g);
+  else box(x0, y0, x1, y0 + bt, 24, 3, shade(leather, 0.95), g);
+  const tuft = (pt: [number, number]) => g.append(sv("circle", { cx: pt[0], cy: pt[1], r: 0.9, fill: shade(leather, 0.55) }));
+  const n = len * 3;
+  for (let k = 1; k < n; k++) {
+    const f = k / n;
+    for (const z of [13, 20]) tuft(px ? at(x0 + bt, y0 + arm + (y1 - y0 - 2 * arm) * f, z) : at(x0 + arm + (x1 - x0 - 2 * arm) * f, y0 + bt, z));
+  }
+  // Accoudoir du fond.
+  if (px) box(x0, y0, x1, y0 + arm, 10, 3, leather, g, { top: shade(leather, 1.18) });
+  else box(x0, y0, x0 + arm, y1, 10, 3, leather, g, { top: shade(leather, 1.18) });
+  // Assise : base + coussins (un par place).
+  const bx0 = px ? x0 + bt : x0 + arm, by0 = px ? y0 + arm : y0 + bt, bx1 = px ? x1 : x1 - arm, by1 = px ? y1 - arm : y1;
+  box(bx0, by0, bx1, by1, 6, 3, shade(leather, 0.9), g);
+  for (let k = 0; k < len; k++) {
+    const a = k / len, b = (k + 1) / len;
+    if (px) box(bx0, by0 + (by1 - by0) * a + 0.02, bx1 - 0.02, by0 + (by1 - by0) * b - 0.02, 3, 9, leather, g, { top: shade(leather, 1.12) });
+    else box(bx0 + (bx1 - bx0) * a + 0.02, by0, bx0 + (bx1 - bx0) * b - 0.02, by1 - 0.02, 3, 9, leather, g, { top: shade(leather, 1.12) });
+  }
+  // Clous dorés sur la façade.
+  for (let k = 0; k <= len * 6; k++) {
+    const f = k / (len * 6);
+    const p = px ? at(x1, by0 + (by1 - by0) * f, 7.5) : at(bx0 + (bx1 - bx0) * f, y1, 7.5);
+    g.append(sv("circle", { cx: p[0], cy: p[1], r: 0.7, fill: "#f2c94c" }));
+  }
+  // Accoudoir de devant.
+  if (px) box(x0, y1 - arm, x1, y1, 10, 3, leather, g, { top: shade(leather, 1.18) });
+  else box(x1 - arm, y0, x1, y1, 10, 3, leather, g, { top: shade(leather, 1.18) });
+  return { el: g, d: (x0 + x1) / 2 + (y0 + y1) / 2 + 0.3 };
+}
+
+/** Trône (rare Habbo) : cadre doré, velours rouge, couronne. Tourné vers +y. */
+function throne(x: number, y: number): Obj {
+  const g = sv("g");
+  const gold = "#e0a823";
+  box(x + 0.1, y + 0.05, x + 0.9, y + 0.3, 42, 0, gold, g);
+  g.append(poly([at(x + 0.22, y + 0.3, 16), at(x + 0.78, y + 0.3, 16), at(x + 0.78, y + 0.3, 37), at(x + 0.22, y + 0.3, 37)], { fill: "#a3122b", stroke: OUTLINE, "stroke-width": 0.8 }));
+  for (const f of [0.22, 0.5, 0.78]) {
+    const [cx, cy] = at(x + f, y + 0.3, 42);
+    g.append(poly([[cx - 3.5, cy + 1], [cx + 3.5, cy + 1], [cx, cy - 7]], { fill: gold, stroke: OUTLINE, "stroke-width": 0.8 }));
+    g.append(sv("circle", { cx, cy: cy - 1.5, r: 1.3, fill: f === 0.5 ? "#3d7bfd" : "#e5484d" }));
+  }
+  box(x + 0.1, y + 0.3, x + 0.9, y + 0.95, 10, 0, gold, g);
+  box(x + 0.18, y + 0.32, x + 0.82, y + 0.9, 3, 10, "#b3122e", g, { top: "#cf1f3d" });
+  box(x + 0.06, y + 0.3, x + 0.2, y + 0.95, 7, 10, gold, g);
+  box(x + 0.8, y + 0.3, x + 0.94, y + 0.95, 7, 10, gold, g);
+  return { el: g, d: x + y + 1.1 };
+}
+
+/** Lampe Club (HC) : pied doré, abat-jour crème, halo. */
+function hcLamp(x: number, y: number): Obj {
+  const g = sv("g");
+  box(x + 0.3, y + 0.3, x + 0.7, y + 0.7, 3, 0, "#b8901f", g);
+  box(x + 0.46, y + 0.46, x + 0.54, y + 0.54, 30, 3, "#e3b341", g);
+  const [cx, cy] = at(x + 0.5, y + 0.5, 33);
+  g.append(sv("circle", { cx, cy: cy - 6, r: 16, fill: "#fff1a8", opacity: 0.22 }));
+  g.append(poly([[cx - 8, cy], [cx + 8, cy], [cx + 5, cy - 12], [cx - 5, cy - 12]], { fill: "#fff3c4", stroke: OUTLINE, "stroke-width": 0.9 }));
+  g.append(sv("ellipse", { cx, cy, rx: 8, ry: 2.5, fill: "#f2dc8c", stroke: OUTLINE, "stroke-width": 0.8 }));
   return { el: g, d: x + y + 1 };
+}
+
+/** Bonsaï Habbo. */
+function bonsai(x: number, y: number): Obj {
+  const g = box(x + 0.2, y + 0.3, x + 0.8, y + 0.7, 5, 0, "#2d5bd1", sv("g"), { top: "#5a3a22" });
+  const [cx, cy] = at(x + 0.5, y + 0.5, 5);
+  g.append(sv("path", { d: `M${cx - 1},${cy} q-1,-7 4,-11 q-6,-2 -8,-8`, stroke: "#5a3a22", "stroke-width": 2.2, fill: "none" }));
+  for (const [dx, dy, rx] of [[3, -12, 8], [-5, -18, 7], [1, -24, 6]] as const) {
+    g.append(sv("ellipse", { cx: cx + dx, cy: cy + dy, rx, ry: rx * 0.45, fill: "#2f7d3a", stroke: OUTLINE, "stroke-width": 0.8 }));
+    g.append(sv("ellipse", { cx: cx + dx - 1, cy: cy + dy - 1, rx: rx * 0.6, ry: rx * 0.22, fill: "#4fa85b" }));
+  }
+  return { el: g, d: x + y + 1 };
+}
+
+/** Ventilateur rare, pales qui tournent. */
+function rareFan(x: number, y: number, color: string): Obj {
+  const g = sv("g");
+  box(x + 0.3, y + 0.3, x + 0.7, y + 0.7, 3, 0, color, g);
+  box(x + 0.46, y + 0.46, x + 0.54, y + 0.54, 18, 3, "#c9ced4", g);
+  const [cx, cy] = at(x + 0.5, y + 0.5, 28);
+  g.append(sv("circle", { cx, cy, r: 9, fill: shade(color, 1.25), stroke: OUTLINE, "stroke-width": 1 }));
+  const blades = sv("g", { class: "mos-h-blades" });
+  blades.style.transformOrigin = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
+  for (const a of [0, 120, 240]) blades.append(sv("ellipse", { cx, cy: cy - 4.2, rx: 2.6, ry: 4.4, fill: color, stroke: OUTLINE, "stroke-width": 0.6, transform: `rotate(${a} ${cx} ${cy})` }));
+  g.append(blades, sv("circle", { cx, cy, r: 1.8, fill: "#f2f4f6", stroke: OUTLINE, "stroke-width": 0.6 }));
+  return { el: g, d: x + y + 1 };
+}
+
+/** Machine à glaces (rare Habbo). */
+function iceCream(x: number, y: number): Obj {
+  const g = box(x + 0.1, y + 0.1, x + 0.9, y + 0.9, 24, 0, "#f7c6d9", sv("g"), { top: "#ffffff" });
+  box(x + 0.1, y + 0.1, x + 0.9, y + 0.9, 5, 24, "#e5487f", g);
+  for (const [f, c] of [[0.28, "#fff6e0"], [0.5, "#7a4e2d"], [0.72, "#f59ac0"]] as const) {
+    const [cx, cy] = at(x + f, y + 0.9, 10);
+    g.append(poly([[cx - 2.5, cy - 3], [cx + 2.5, cy - 3], [cx, cy + 3]], { fill: "#d9a25b", stroke: OUTLINE, "stroke-width": 0.6 }));
+    g.append(sv("circle", { cx, cy: cy - 4.5, r: 2.6, fill: c, stroke: OUTLINE, "stroke-width": 0.6 }));
+  }
+  return { el: g, d: x + y + 1 };
+}
+
+/** Téléporteur Habbo (cabine). */
+function teleport(x: number, y: number): Obj {
+  const g = box(x + 0.1, y + 0.1, x + 0.9, y + 0.9, 50, 0, "#4b5563");
+  g.append(poly([at(x + 0.22, y + 0.9, 3), at(x + 0.78, y + 0.9, 3), at(x + 0.78, y + 0.9, 42), at(x + 0.22, y + 0.9, 42)], { fill: "#7cc8f2", stroke: OUTLINE, "stroke-width": 0.9 }));
+  g.append(poly([at(x + 0.3, y + 0.9, 10), at(x + 0.42, y + 0.9, 36)], { stroke: "rgba(255,255,255,.75)", "stroke-width": 1.5 }));
+  const [cx, cy] = at(x + 0.5, y + 0.5, 50);
+  g.append(sv("ellipse", { cx, cy, rx: 4, ry: 2, fill: "#ffd84a", stroke: OUTLINE, "stroke-width": 0.8 }));
+  return { el: g, d: x + y + 1 };
+}
+
+/** Coussin rare (pillow) au sol. */
+function pillow(x: number, y: number, color: string): Obj {
+  const g = box(x + 0.15, y + 0.15, x + 0.85, y + 0.85, 4, 0, color);
+  g.append(poly([at(x + 0.5, y + 0.22, 4), at(x + 0.78, y + 0.5, 4), at(x + 0.5, y + 0.78, 4), at(x + 0.22, y + 0.5, 4)], { fill: shade(color, 1.3) }));
+  return { el: g, d: x + y + 1 };
+}
+
+/** Table basse en verre (Club). */
+function glassTable(x0: number, y0: number, x1: number, y1: number): Obj {
+  const g = sv("g");
+  for (const [lx, ly] of [[x0 + 0.1, y0 + 0.1], [x1 - 0.18, y0 + 0.1], [x0 + 0.1, y1 - 0.18], [x1 - 0.18, y1 - 0.18]] as const) box(lx, ly, lx + 0.08, ly + 0.08, 7, 0, "#c9ced4", g);
+  const top = box(x0, y0, x1, y1, 1.5, 7, "#a9d6ef");
+  top.setAttribute("opacity", "0.8");
+  g.append(top);
+  box(x0 + 0.4, y0 + 0.35, x0 + 0.6, y0 + 0.55, 3, 8.5, "#ffffff", g);
+  return { el: g, d: (x0 + x1) / 2 + (y0 + y1) / 2 };
+}
+
+
+/** Affiche « clawpen » encadrée, posée à plat sur le mur du fond (y = 0). x0 = bord gauche, top = hauteur du haut. */
+function clawpenSign(x0: number, top: number): SVGGElement {
+  // Repère local du mur : u vers la droite le long du mur (px), v vers le bas (px).
+  const g = sv("g", { transform: `matrix(1,0.5,0,1,${sx(x0, 0).toFixed(1)},${(sy(x0, 0) - top).toFixed(1)})` });
+  const Wd = 72, Ht = 30;
+  // Spots au-dessus de l'affiche.
+  for (const u of [14, Wd - 14]) {
+    g.append(sv("rect", { x: u - 3, y: -5, width: 6, height: 3, fill: "#3b3f45", stroke: OUTLINE, "stroke-width": 0.6 }));
+    g.append(sv("path", { d: `M${u - 3},-2 L${u - 9},${Ht * 0.7} L${u + 9},${Ht * 0.7} L${u + 3},-2 Z`, fill: "#fff6c8", opacity: 0.18 }));
+  }
+  g.append(sv("rect", { x: 0, y: 0, width: Wd, height: Ht, rx: 2, fill: "#8a5a32", stroke: OUTLINE, "stroke-width": 1 }));
+  g.append(sv("rect", { x: 2.5, y: 2.5, width: Wd - 5, height: Ht - 5, rx: 1, fill: "#1e2233" }));
+  // Pince de crabe en pixel art.
+  const claw = ["..RRRR..", ".RRRRRR.", "RRR..RRR", "RR....RR", "RR...R..", "RRR.....", ".RRRRRR.", "..RRRRRR", "....RRR."];
+  const P2 = 1.9, ox = 6, oy = 6.5;
+  claw.forEach((row, yy) => {
+    for (let xx = 0; xx < row.length; xx++) if (row[xx] === "R") g.append(sv("rect", { x: ox + xx * P2, y: oy + yy * P2, width: P2 + 0.05, height: P2 + 0.05, fill: yy < 2 ? "#ff8a7a" : "#ef4444" }));
+  });
+  const t = sv("text", { x: 25, y: 15.5, class: "mos-h-neon" });
+  t.textContent = "clawpen";
+  const st = sv("text", { x: 25.5, y: 23.5, class: "mos-h-neon2" });
+  st.textContent = "S P A C E";
+  g.append(t, st);
+  return g;
 }
 
 export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotion: () => boolean }) {
@@ -399,10 +538,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   floorL.append(onWallL(2, 5, 22, 60, { fill: "#bfe3ff" }));
   // Tableau dans le bureau de direction, néon, tableau blanc, affiches.
   floorL.append(onWallL(5.6, 7.4, 28, 50, { fill: "#f0b429" }), onWallL(5.85, 7.15, 32, 46, { fill: "#e5484d" }));
-  floorL.append(onWallR(15.2, 18, 40, 56, { fill: "#2a1f3d" }));
-  const neon = sv("text", { class: "mos-h-neon", transform: `translate(${sx(16.6, 0).toFixed(1)},${(sy(16.6, 0) - 45).toFixed(1)}) skewY(26.57)`, "text-anchor": "middle" });
-  neon.textContent = "clawpen";
-  floorL.append(neon);
+  floorL.append(clawpenSign(14.5, 66));
   floorL.append(onWallL(11.5, 15, 24, 52, { fill: "#ffffff" }));
   for (const [y, z, c] of [[12, 44, "#3d7bfd"], [12.5, 38, "#e5484d"], [13.2, 31, "#22a565"]] as const) {
     floorL.append(poly([at(0, y, z), at(0, y + 1.6, z - 3)], { stroke: c, "stroke-width": 1.6, fill: "none" }));
@@ -432,22 +568,18 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   for (let x = 0; x < 9; x++) glassSeg(x, 8, x + 1, 8);
   const post = (x: number, y: number) => { const g = box(x - 0.06, y - 0.06, x + 0.06, y + 0.06, 46, 0, "#5f6f7a"); statics.push({ el: g, d: x + y + 0.1 }); };
   post(9, 6); post(9, 7); post(9, 8);
-  const doorSign = sv("g", { transform: `translate(${sx(9, 6.5).toFixed(1)},${(sy(9, 6.5) - 54).toFixed(1)})` });
-  doorSign.append(sv("rect", { x: -26, y: -7, width: 52, height: 13, rx: 3, fill: "#e3b341", stroke: OUTLINE, "stroke-width": 0.9 }));
-  const dst = sv("text", { x: 0, y: 3, "text-anchor": "middle", class: "mos-h-doorsign" });
-  dst.textContent = "DIRECTION";
-  doorSign.append(dst);
-  signL.append(doorSign);
 
   // Déco : bureau de direction.
-  statics.push(bookshelf(5.6, 8.6), plant(0, 0, true), plant(8, 7), floorLamp(0, 4.2));
-  statics.push(sofa(0.05, 5.3, 1, 7.8, "#3a2a22", "y"));
+  statics.push(bookshelf(5.6, 8.6), plant(0, 0, true), bonsai(8, 7), hcLamp(0.05, 4.2), throne(7.2, 1.1));
+  statics.push(hcSofa(0.05, 5.3, 2, "px"), hcSofa(7.3, 4.2, 1, "py"));
   // Déco : open space startup.
   statics.push(counter(19, 23.6), stool(19.6, 1.3, "#e5484d"), stool(20.8, 1.3, "#3d7bfd"), stool(22, 1.3, "#22a565"));
-  statics.push(waterCooler(10.2, 0.1), plant(11.4, 0.1), plant(15.5, 0.1), plant(27, 0.1, true));
-  statics.push(pingPong(17.5, 4.2), babyfoot(23.6, 7.4), arcade(26.6, 8.6), arcade(25.7, 8.6));
-  statics.push(beanbag(22.3, 13.1, "#e5484d"), beanbag(24.3, 12.5, "#3d7bfd"), beanbag(25.9, 14.3, "#f0b429"), beanbag(22.8, 15.6, "#22a565"));
-  statics.push(sofa(23, 18.2, 26.6, 19, "#3d7bfd", "y"), plant(27, 18.6, true), plant(0, 9.6), plant(0, 20), plant(21, 20), floorLamp(21.6, 17.6));
+  statics.push(waterCooler(10.2, 0.1), teleport(11.25, 0.1), rareFan(16.4, 0.3, "#22a565"), plant(27, 0.1, true));
+  statics.push(pingPong(17.5, 4.2), babyfoot(23.6, 7.4), iceCream(26.7, 7.6), rareFan(26.8, 9.2, "#e5487f"));
+  // Salon Club : canapés HC, fauteuil, table basse en verre, coussins rares.
+  statics.push(hcSofa(22.6, 12.2, 2, "py"), hcSofa(25.1, 12.2, 1, "py"), hcSofa(21.8, 14.1, 2, "px"));
+  statics.push(glassTable(23.3, 14.3, 25, 15.8), pillow(25.6, 15.4, "#e5484d"), pillow(26.4, 16.5, "#3d7bfd"), pillow(25.3, 17.4, "#f0b429"));
+  statics.push(hcSofa(23.2, 18.3, 2, "py", "#3b2a6b"), rareFan(27, 12.5, "#9b51e0"), plant(27, 18.6, true), plant(0, 9.6), bonsai(0, 20), plant(21, 20), hcLamp(21.6, 17.6));
 
   // ---------- Îlots de bureaux ----------
   const deskParts: { pole: number; seat: number; led: SVGCircleElement; screen: SVGPolygonElement | null }[] = [];
@@ -516,9 +648,10 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
 
   // Plaques de pôle.
   const signs = POLES.map((p) => {
-    const fx = p.ox + (p.director ? 1.4 : 2.6), fy = p.oy + (p.director ? 3.6 : 4.35);
-    const g = sv("g", { transform: `translate(${sx(fx, fy).toFixed(1)},${sy(fx, fy).toFixed(1)})` });
-    const bg = sv("rect", { x: -40, y: -8, width: 80, height: 20, rx: 6, fill: "#ffffff", stroke: OUTLINE, "stroke-width": 1 });
+    // La direction a son enseigne au-dessus de la porte vitrée ; les pôles, une plaque devant l'îlot.
+    const fx = p.director ? 9 : p.ox + 2.6, fy = p.director ? 6.5 : p.oy + 4.35;
+    const g = sv("g", { transform: `translate(${sx(fx, fy).toFixed(1)},${(sy(fx, fy) - (p.director ? 58 : 0)).toFixed(1)})` });
+    const bg = sv("rect", { x: -40, y: -8, width: 80, height: 20, rx: p.director ? 3 : 6, fill: p.director ? "#e3b341" : "#ffffff", stroke: OUTLINE, "stroke-width": 1 });
     const dot = sv("circle", { cx: -32, cy: 2, r: 4, fill: "#999", stroke: OUTLINE, "stroke-width": 0.8 });
     const title = sv("text", { x: 0, y: 1.5, "text-anchor": "middle", class: "mos-h-sign" });
     const sub = sv("text", { x: 0, y: 9.5, "text-anchor": "middle", class: "mos-h-sign2" });
@@ -746,15 +879,15 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
       if (!p.director) rugs[i]!.setAttribute("fill", id ? col : "#b9b4aa");
       const sg = signs[i]!;
       const name = id ? `${a?.emoji ? a.emoji + " " : ""}${a?.name ?? id}` : "Pôle libre";
-      sg.title.textContent = name;
+      sg.title.textContent = p.director ? `DIRECTION · ${name}` : name;
       const c = counts.get(i);
       const q = queued.get(i) ?? 0;
-      sg.sub.textContent = id ? `${p.director ? "direction · " : ""}${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${q ? ` · +${q}` : ""}` : "";
+      sg.sub.textContent = id ? `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${q ? ` · +${q}` : ""}` : "";
       sg.title.setAttribute("y", id ? "1.5" : "4.5");
       sg.bg.setAttribute("height", id ? "20" : "14");
       sg.dot.setAttribute("fill", id ? col : "#c9c4ba");
       sg.g.classList.toggle("mos-h-free", !id);
-      const w = Math.max(76, Math.max(name.length * 5.6, sg.sub.textContent.length * 4.3) + 26);
+      const w = Math.max(76, Math.max(sg.title.textContent.length * 5.6, sg.sub.textContent.length * 4.3) + 26);
       sg.bg.setAttribute("width", String(w)); sg.bg.setAttribute("x", String(-w / 2));
       sg.dot.setAttribute("cx", String(-w / 2 + 8));
       if (id) {
