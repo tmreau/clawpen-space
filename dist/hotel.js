@@ -24,7 +24,11 @@ const OUTSIDE = { x: DOOR_X, y: -0.7 };
 const ROW_A = 9.5; // couloir au-dessus de la rangée A
 const ROW_B = 14.5; // couloir entre les rangées A et B
 const OFFICE_ROW = 6.5; // couloir intérieur du bureau de direction (passe par la porte vitrée)
-const AGENT_COLORS = ["#e3b341", "#3d7bfd", "#22a565", "#9b51e0", "#e5484d", "#12a5b8", "#f08c2e"];
+const DEV_POLE = 1;
+const DEV_COLOR = "#22c55e";
+const AGENT_COLORS = ["#e3b341", "#3d7bfd", "#ec4899", "#9b51e0", "#e5484d", "#12a5b8", "#f08c2e"];
+/** Couleur d'agent d'un pôle : rang parmi les pôles d'agents (le pôle dev ne consomme pas de couleur). */
+const colorOfPole = (i) => AGENT_COLORS[POLES.slice(0, i).filter((p) => !p.dev).length % AGENT_COLORS.length];
 const HAIRS = ["#3b2a20", "#1d1d1d", "#a0622d", "#e0b866", "#6d4c41", "#b8b8b8", "#c0392b", "#2d5bd1"];
 const PANTS = ["#33415c", "#2c3e50", "#4a3b2a", "#5b6170", "#1f2933"];
 const SKINS = ["#f6d2b5", "#ecb78f", "#cf9466", "#9a6141", "#6e4430"];
@@ -34,7 +38,7 @@ const BUBBLE = { work: "…", wait: "?", block: "!", idle: "zZ" };
 // Îlots : 4 tuiles de large (chaises, 2 bureaux, chaises) × 3 de profondeur.
 const POLES = [
     { idx: 0, ox: 2, oy: 2, director: true, aisle: OFFICE_ROW },
-    { idx: 1, ox: 2, oy: 11, director: false, aisle: ROW_A },
+    { idx: 1, ox: 2, oy: 11, director: false, aisle: ROW_A, dev: true }, // pôle dev (près du tableau blanc)
     { idx: 2, ox: 9, oy: 11, director: false, aisle: ROW_A },
     { idx: 3, ox: 16, oy: 11, director: false, aisle: ROW_A },
     { idx: 4, ox: 2, oy: 16, director: false, aisle: ROW_B },
@@ -150,7 +154,7 @@ for (const r of [
     [5.6, 0, 8.6, 0.55], [0, 0, 1, 1], [8, 7, 9, 8], [0.05, 4.2, 1, 5.2], [7.2, 1.1, 8.2, 2.1], [0.05, 5.3, 0.95, 7.3], [7.3, 4.2, 8.3, 5.1],
     [19, 0, 24.6, 1], [19.9, 1.6, 20.3, 2], [21.1, 1.6, 21.5, 2], [22.3, 1.6, 22.7, 2],
     [10.45, 0.35, 10.95, 0.85], [11.35, 0.2, 12.15, 1], [16.7, 0.6, 17.1, 1], [27, 0, 28, 1],
-    [17.5, 4.2, 20.5, 5.8], [23.6, 7.4, 25.6, 8.4], [26.8, 7.7, 27.6, 8.5], [27.1, 9.5, 27.5, 9.9],
+    [0.1, 14.3, 0.9, 15.1], [17.5, 4.2, 20.5, 5.8], [23.6, 7.4, 25.6, 8.4], [26.8, 7.7, 27.6, 8.5], [27.1, 9.5, 27.5, 9.9],
     [22.6, 12.2, 24.6, 13.1], [25.1, 12.2, 26.1, 13.1], [21.8, 14.1, 22.7, 16.1], [23.3, 14.3, 25, 15.8],
     [25.75, 15.55, 26.45, 16.25], [26.55, 16.65, 27.25, 17.35], [25.45, 17.55, 26.15, 18.25],
     [23.2, 18.3, 25.2, 19.2], [27.3, 12.8, 27.7, 13.2], [27, 18.6, 28, 19.6], [0, 9.6, 1, 10.6], [0, 20, 1, 21], [21, 20, 22, 21], [21.6, 17.6, 22.6, 18.6],
@@ -249,6 +253,26 @@ function avatarRows(look, view, pose) {
         head = look.hairStyle === 3 ? ["....YYYYY....", "...YYYYYYY...", "..YYYYYYYYY..", ...BACK_HEAD.slice(3)] : BACK_HEAD;
     else
         head = [...HAIR_F[look.hairStyle], ...(look.hairStyle === 2 ? FACE_LONG : FACE)];
+    if (look.dev && !look.robot) {
+        // Casque audio : arceau sur le dessus, oreillettes sur les côtés.
+        head = head.map((row, y) => {
+            const r = row.split("");
+            if (y === 0)
+                for (let x = 4; x <= 8; x++)
+                    r[x] = "q";
+            if (y === 1 || y === 2) {
+                r[2] = "q";
+                r[10] = "q";
+            }
+            if (y >= 3 && y <= 7) {
+                r[1] = "Q";
+                r[2] = "Q";
+                r[10] = "Q";
+                r[11] = "Q";
+            }
+            return r.join("");
+        });
+    }
     return [...head, NECK, ...(view === "f" ? TORSO_F : TORSO_B), ...LEGS[pose]];
 }
 function drawAvatar(rows, pal, flip) {
@@ -502,6 +526,17 @@ function pillow(x, y, color) {
     g.append(poly([at(x + 0.5, y + 0.22, 4), at(x + 0.78, y + 0.5, 4), at(x + 0.5, y + 0.78, 4), at(x + 0.22, y + 0.5, 4)], { fill: shade(color, 1.3) }));
     return { el: g, d: x + y + 1 };
 }
+/** Baie de serveurs avec LED clignotantes (pôle dev). */
+function serverRack(x, y) {
+    const g = box(x, y, x + 0.8, y + 0.8, 44, 0, "#2a2e35");
+    for (let k = 0; k < 6; k++) {
+        const z = 6 + k * 6.3;
+        g.append(poly([at(x + 0.8, y + 0.1, z), at(x + 0.8, y + 0.7, z), at(x + 0.8, y + 0.7, z + 4.2), at(x + 0.8, y + 0.1, z + 4.2)], { fill: "#3a3f47", stroke: OUTLINE, "stroke-width": 0.5 }));
+        const [lx, ly] = at(x + 0.8, y + 0.2, z + 2.1);
+        g.append(sv("circle", { cx: lx, cy: ly, r: 0.9, fill: k % 3 ? DEV_COLOR : "#38bdf8", class: `mos-h-led mos-h-led${k % 3}` }));
+    }
+    return { el: g, d: x + y + 0.8 };
+}
 /** Table basse en verre (Club). */
 function glassTable(x0, y0, x1, y1) {
     const g = sv("g");
@@ -626,6 +661,7 @@ export function mountHotel(opts) {
     // Déco : open space startup.
     statics.push(counter(19, 23.6), stool(19.6, 1.3, "#e5484d"), stool(20.8, 1.3, "#3d7bfd"), stool(22, 1.3, "#22a565"));
     statics.push(waterCooler(10.2, 0.1), teleport(11.25, 0.1), rareFan(16.4, 0.3, "#22a565"), plant(27, 0.1, true));
+    statics.push(serverRack(0.1, 14.3));
     statics.push(pingPong(17.5, 4.2), babyfoot(23.6, 7.4), iceCream(26.7, 7.6), rareFan(26.8, 9.2, "#e5487f"));
     // Salon Club : canapés HC, fauteuil, table basse en verre, coussins rares.
     statics.push(hcSofa(22.6, 12.2, 2, "py"), hcSofa(25.1, 12.2, 1, "py"), hcSofa(21.8, 14.1, 2, "px"));
@@ -636,13 +672,13 @@ export function mountHotel(opts) {
     const chairs = [];
     const rugs = [];
     for (const p of POLES) {
-        const rug = flat(p.ox - 0.3, p.oy - 0.3, p.ox + 4.3, p.oy + 3.3, "#999", { opacity: p.director ? 0 : 0.24 });
+        const rug = flat(p.ox - 0.3, p.oy - 0.3, p.ox + 4.3, p.oy + 3.3, "#999", { opacity: p.director ? 0 : p.dev ? 0.85 : 0.24 });
         rugs.push(rug);
         floorL.append(rug);
         for (const s of SEATS[p.idx]) {
             const dg = sv("g");
-            const top = p.director ? "#5c3a21" : "#f7f7f4";
-            const leg = p.director ? "#3d2716" : "#4a4f57";
+            const top = p.director ? "#5c3a21" : p.dev ? "#23272e" : "#f7f7f4";
+            const leg = p.director ? "#3d2716" : p.dev ? "#111317" : "#4a4f57";
             const dx0 = s.desk.x + 0.03, dx1 = s.desk.x + 0.97, dy0 = s.desk.y + 0.05, dy1 = s.desk.y + 0.95;
             if (p.director)
                 box(dx0 + 0.05, dy0 + 0.05, dx1 - 0.05, dy1 - 0.05, DESK_H - 2, 0, "#6b4428", dg);
@@ -659,6 +695,11 @@ export function mountHotel(opts) {
             box(mx + 0.03, s.desk.y + 0.45, mx + 0.07, s.desk.y + 0.55, 4, DESK_H, "#c9ced4", dg);
             box(mx, s.desk.y + 0.18, mx + 0.08, s.desk.y + 0.82, 12, DESK_H + 4, "#f2f4f6", dg);
             let screen = null;
+            if (p.dev) {
+                // Second écran, en biais, pour les devs.
+                const m2 = s.face === "px" ? s.desk.x + 0.5 : s.desk.x + 0.42;
+                box(m2, s.desk.y + 0.02, m2 + 0.08, s.desk.y + 0.3, 11, DESK_H + 4, "#1a1d22", dg);
+            }
             if (s.face === "nx") {
                 // Écran visible depuis la chaise de droite : face +x.
                 screen = poly([at(mx + 0.08, s.desk.y + 0.24, DESK_H + 6), at(mx + 0.08, s.desk.y + 0.76, DESK_H + 6), at(mx + 0.08, s.desk.y + 0.76, DESK_H + 14), at(mx + 0.08, s.desk.y + 0.24, DESK_H + 14)], { fill: "#2b3440" });
@@ -667,6 +708,18 @@ export function mountHotel(opts) {
             const [lx, ly] = at(mx + 0.08, s.desk.y + 0.5, DESK_H + 9);
             const led = sv("circle", { cx: s.face === "nx" ? lx : lx - 3, cy: ly, r: 1.6, fill: "transparent" });
             dg.append(led);
+            if (screen && p.dev) {
+                // Lignes de code sur l'écran visible.
+                for (let k = 0; k < 4; k++) {
+                    const z = DESK_H + 12.5 - k * 1.8, a0 = s.desk.y + 0.3 + (k % 2) * 0.06, a1 = a0 + 0.18 + ((k * 7) % 3) * 0.08;
+                    dg.append(poly([at(mx + 0.085, a0, z), at(mx + 0.085, a1, z)], { stroke: ["#a7f3d0", "#93c5fd", "#fde68a", "#f9a8d4"][k], "stroke-width": 0.9, class: "mos-h-code" }));
+                }
+            }
+            if (p.dev && s.i === 3) {
+                // Canard en caoutchouc (classique Habbo) pour le rubber duck debugging.
+                const [dx, dy] = at(s.desk.x + 0.25, s.desk.y + 0.8, DESK_H);
+                dg.append(sv("ellipse", { cx: dx, cy: dy - 2, rx: 3.2, ry: 2.2, fill: "#ffd84a", stroke: OUTLINE, "stroke-width": 0.7 }), sv("circle", { cx: dx + 1.6, cy: dy - 4.6, r: 1.7, fill: "#ffd84a", stroke: OUTLINE, "stroke-width": 0.7 }), sv("path", { d: `M${dx + 3},${dy - 4.8} l1.8,0.5 l-1.8,0.5 z`, fill: "#f08c2e" }));
+            }
             deskParts.push({ pole: p.idx, seat: s.i, led, screen });
             statics.push({ el: dg, d: s.desk.x + s.desk.y + 1 });
             // Chaise de bureau : pied, assise, dossier côté opposé au bureau.
@@ -691,10 +744,12 @@ export function mountHotel(opts) {
         for (const p of POLES) {
             for (const s of SEATS[p.idx]) {
                 const c = chairs[i++];
-                const col = p.director ? "#2b1d16" : colors.get(p.idx) ?? "#9aa3ad";
+                const col = p.director ? "#2b1d16" : p.dev ? "#1f2329" : colors.get(p.idx) ?? "#9aa3ad";
                 c.seat.replaceChildren(box(s.tile.x + 0.22, s.tile.y + 0.22, s.tile.x + 0.78, s.tile.y + 0.78, 3, 6, col));
                 const bx0 = s.face === "px" ? s.tile.x + 0.14 : s.tile.x + 0.74;
-                c.back.replaceChildren(box(bx0, s.tile.y + 0.24, bx0 + 0.12, s.tile.y + 0.76, p.director ? 20 : 14, 8, col));
+                c.back.replaceChildren(box(bx0, s.tile.y + 0.24, bx0 + 0.12, s.tile.y + 0.76, p.director ? 20 : p.dev ? 19 : 14, 8, col));
+                if (p.dev)
+                    c.back.append(box(bx0 - 0.01, s.tile.y + 0.42, bx0 + 0.13, s.tile.y + 0.58, 17, 9, DEV_COLOR));
             }
         }
     }
@@ -747,7 +802,8 @@ export function mountHotel(opts) {
     function lookOf(s) {
         const h = hash(s.key);
         const accent = colorOf.get(s.agentId) ?? "#9aa3ad";
-        const director = poleOf.get(s.agentId) === 0;
+        const director = poleFor(s) === 0;
+        const dev = poleFor(s) === DEV_POLE;
         return {
             hair: HAIRS[h % HAIRS.length],
             hairStyle: (h >> 3) % HAIR_F.length,
@@ -757,6 +813,7 @@ export function mountHotel(opts) {
             suit: director,
             robot: s.role === "cron",
             accent,
+            dev,
         };
     }
     function buildChar(s) {
@@ -783,13 +840,13 @@ export function mountHotel(opts) {
         const pose = sp?.pose === "sit" ? "sit" : walking ? (Math.floor(ch.stepT * 7) % 2 ? "w1" : "w2") : "stand";
         const { view, flip } = viewOf(ch.dir);
         const L = ch.look;
-        const key = `${view}${flip ? 1 : 0}${pose}${L.shirt}${L.robot}`;
+        const key = `${view}${flip ? 1 : 0}${pose}${L.shirt}${L.robot}${L.dev}${L.suit}`;
         if (key !== ch.spriteKey) {
             ch.spriteKey = key;
             const pal = L.robot
                 ? { G: "#b7c0ca", V: "#203040", O: "#3ff2ff", A: "#e5484d", L: "#5b6672", S: "#9aa6b2", B: L.accent, C: shade(L.accent, 0.8), T: shade(L.accent, 0.8), h: "#9aa6b2", P: "#5b6672", K: "#2e353d" }
                 : {
-                    H: L.hair, Y: L.accent, S: L.skin, E: "#1d1915", M: "#b0574f", h: L.skin,
+                    H: L.hair, Y: L.accent, S: L.skin, E: "#1d1915", M: "#b0574f", h: L.skin, Q: "#22c55e", q: "#1f2937",
                     B: L.shirt, A: shade(L.shirt, 0.86), C: L.suit ? "#ffffff" : shade(L.shirt, 0.86), T: L.suit ? "#e3b341" : L.shirt,
                     P: L.pants, K: "#2a2420",
                 };
@@ -884,12 +941,16 @@ export function mountHotel(opts) {
         ch.path = ch.pos.y < 0 ? [OUTSIDE] : [...route(ch.pos, ENTRY), OUTSIDE];
         kick();
     }
+    /** Pôle d'une session : pôle dev pour le développement, sinon le pôle de son agent. */
+    const poleFor = (s) => (s.dev && s.role !== "cron" ? DEV_POLE : poleOf.get(s.agentId));
     function assignPoles(agents, sessions) {
         const map = new Map();
         const director = agents.find((a) => a.id === "main")?.id ?? agents[0]?.id ?? "main";
         map.set(director, 0);
         let next = 1;
-        for (const id of [...agents.map((a) => a.id), ...sessions.map((s) => s.agentId)]) {
+        for (const id of [...agents.map((a) => a.id), ...sessions.filter((s) => !s.dev).map((s) => s.agentId)]) {
+            while (next < POLES.length && POLES[next].dev)
+                next++;
             if (map.has(id) || next >= POLES.length)
                 continue;
             map.set(id, next++);
@@ -905,7 +966,7 @@ export function mountHotel(opts) {
         instantNext = false;
         selected = u.selected;
         poleOf = assignPoles(u.agents, u.sessions);
-        colorOf = new Map([...poleOf.entries()].map(([id, i]) => [id, AGENT_COLORS[i]]));
+        colorOf = new Map([...poleOf.entries()].map(([id, i]) => [id, colorOfPole(i)]));
         const byId = new Map(u.agents.map((a) => [a.id, a]));
         const rank = { work: 0, wait: 1, block: 2, idle: 3 };
         const want = new Map(u.sessions.map((s) => [s.key, s]));
@@ -914,7 +975,7 @@ export function mountHotel(opts) {
             if (ch.mode === "leave")
                 continue;
             const s = want.get(ch.key);
-            if (!s || poleOf.get(s.agentId) == null)
+            if (!s || poleFor(s) == null)
                 leave(ch, instant);
         }
         // 2. Déplacements : une session qui change d'état change de zone (bureau ⇄ détente).
@@ -922,12 +983,12 @@ export function mountHotel(opts) {
         const order = [...u.sessions].sort((a, b) => rank[a.s] - rank[b.s]);
         for (const s of order) {
             const ch = chars.get(s.key);
-            const pole = poleOf.get(s.agentId);
+            const pole = poleFor(s);
             if (!ch || ch.mode === "leave" || pole == null)
                 continue;
             ch.data = s;
             const nl = lookOf(s);
-            if (nl.shirt !== ch.look.shirt || nl.accent !== ch.look.accent) {
+            if (nl.shirt !== ch.look.shirt || nl.accent !== ch.look.accent || nl.dev !== ch.look.dev || nl.suit !== ch.look.suit) {
                 ch.look = nl;
                 ch.spriteKey = "";
             }
@@ -954,7 +1015,7 @@ export function mountHotel(opts) {
         }
         // 3. Entrées : toute session qui devient visible entre par la porte.
         for (const s of order) {
-            const pole = poleOf.get(s.agentId);
+            const pole = poleFor(s);
             if (pole == null)
                 continue;
             let ch = chars.get(s.key);
@@ -999,14 +1060,14 @@ export function mountHotel(opts) {
         // Décor dépendant des agents : chaises, tapis, plaques, légende, écrans.
         const poleColor = new Map();
         for (const [, i] of poleOf)
-            poleColor.set(i, AGENT_COLORS[i]);
+            poleColor.set(i, colorOfPole(i));
         paintChairs(poleColor);
         const agentOfPole = new Map([...poleOf.entries()].map(([id, i]) => [i, id]));
         const counts = new Map();
         for (const ch of chars.values()) {
             if (ch.mode === "leave")
                 continue;
-            const pole = poleOf.get(ch.data.agentId);
+            const pole = poleFor(ch.data);
             if (pole == null)
                 continue;
             const c = counts.get(pole) ?? { n: 0, busy: 0, chill: 0 };
@@ -1021,9 +1082,35 @@ export function mountHotel(opts) {
         }
         legend.replaceChildren();
         POLES.forEach((p, i) => {
+            if (p.dev) {
+                const sg = signs[i];
+                const c = counts.get(i);
+                const q = queued.get(i) ?? 0;
+                rugs[i].setAttribute("fill", "#1b1f24");
+                sg.title.textContent = "</> Pôle dev";
+                sg.sub.textContent = `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${c?.chill ? ` · ${c.chill} en détente` : ""}${q ? ` · +${q}` : ""}`;
+                sg.title.setAttribute("y", "1.5");
+                sg.bg.setAttribute("height", "20");
+                sg.bg.setAttribute("fill", "#1b1f24");
+                sg.title.classList.add("mos-h-sign-dev");
+                sg.sub.classList.add("mos-h-sign-dev2");
+                sg.dot.setAttribute("fill", DEV_COLOR);
+                sg.g.classList.remove("mos-h-free");
+                const w = Math.max(76, Math.max(sg.title.textContent.length * 5.6, sg.sub.textContent.length * 4.3) + 26);
+                sg.bg.setAttribute("width", String(w));
+                sg.bg.setAttribute("x", String(-w / 2));
+                sg.dot.setAttribute("cx", String(-w / 2 + 8));
+                const it = document.createElement("span");
+                it.className = "mos-h-lg";
+                const sw = document.createElement("i");
+                sw.style.background = DEV_COLOR;
+                it.append(sw, document.createTextNode("</> Pôle dev (sessions de développement, tous agents)"));
+                legend.append(it);
+                return;
+            }
             const id = agentOfPole.get(i);
             const a = id ? byId.get(id) : undefined;
-            const col = AGENT_COLORS[i];
+            const col = colorOfPole(i);
             if (!p.director)
                 rugs[i].setAttribute("fill", id ? col : "#b9b4aa");
             const sg = signs[i];
@@ -1050,7 +1137,7 @@ export function mountHotel(opts) {
             }
         });
         refreshDecor();
-        const unplaced = u.sessions.filter((s) => !poleOf.has(s.agentId)).length;
+        const unplaced = u.sessions.filter((s) => poleFor(s) == null).length;
         const present = [...chars.values()].filter((c) => c.mode !== "leave");
         const chill = present.filter((c) => c.spot && c.spot.act !== "desk").length;
         const nq = [...queued.values()].reduce((a, b) => a + b, 0);

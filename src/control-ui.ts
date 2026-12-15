@@ -36,6 +36,8 @@ type Desk = {
   by: string | null;
   tok: number | undefined;
   cost: number | undefined;
+  /** Session de développement (code, feature, app…) : va au pôle dev de la vue hôtel. */
+  dev: boolean;
 };
 type AgentInfo = { id: string; name: string; emoji: string };
 type Edge = { id: string; from: string; to: string; fa: string; ta: string; on: boolean; isNew: boolean };
@@ -137,7 +139,28 @@ function norm(row: ControlUiSession): Desk {
     by: str(row.spawnedBy) ?? (k.includes(":subagent:") ? str(row.parentSessionKey) : null),
     tok: row.totalTokens,
     cost: row.estimatedCostUsd,
+    dev: looksLikeDev(row, k, role),
   };
+}
+
+// Skills de développement Make.org et vocabulaire « dev » (titres, libellés, groupes).
+const DEV_SKILLS = /\bmake-(feature|plan-executor|plan-resume|code-analyzer|impact-analysis|commit|worktree-init|changelog|prd-mockup|claude-settings|jira-subtask-resume)\b/i;
+const DEV_WORDS = /(^|[^\p{L}])(features?|feat|dev|devs|développ\p{L}*|develop\p{L}*|code|coder|codage|implémen\p{L}*|implement\p{L}*|refacto\p{L}*|commits?|merge request|MR|pull request|PR|build|déploi\p{L}*|deploy\p{L}*|bugs?|fix|hotfix|correctif|plugins?|apps?|applications?|api|frontend|backend|worktrees?|repo|git)(?=$|[^\p{L}])/iu;
+const DEV_PATH = /\/(worktrees?|repos?|src|projects?|git)(\/|$)/i;
+
+/** Indices qu'une session lance du développement : worktree/dépôt, dossier de code, skill ou titre « dev ». */
+function looksLikeDev(row: ControlUiSession, key: string, role: Role): boolean {
+  if (role === "cron" || /:main$/.test(key)) return false;
+  const x = row as ControlUiSession & Record<string, unknown>;
+  if (x.worktree || x.repository || x.repositoryWorkspaceId) return true;
+  for (const f of ["spawnedCwd", "execCwd", "workspaceDir"]) {
+    const v = str(x[f]);
+    if (v && DEV_PATH.test(v)) return true;
+  }
+  const g = str(x.group);
+  if (g && /\bdev\b/i.test(g)) return true;
+  const text = [row.displayName, row.label, row.autoLabel, row.derivedTitle].map(str).filter(Boolean).join(" · ");
+  return DEV_SKILLS.test(text) || DEV_WORDS.test(text);
 }
 
 function agentInfo(a: ControlUiAgent): AgentInfo {
@@ -241,6 +264,12 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
 
   const ingest = (rows: readonly ControlUiSession[]) => {
     state.sessions = rows.filter((r) => !r.archived && !r.isDock).map(norm);
+    // Les sessions lancées par une session dev sont aussi dev (sous-agents d'un make-feature, etc.).
+    const devKeys = new Set(state.sessions.filter((d) => d.dev).map((d) => d.key));
+    for (let changed = true; changed;) {
+      changed = false;
+      for (const d of state.sessions) if (!d.dev && d.role !== "cron" && d.by && devKeys.has(d.by)) { d.dev = true; devKeys.add(d.key); changed = true; }
+    }
     state.ts = Date.now();
     const now = Date.now();
     const ks = new Set<string>();
@@ -541,7 +570,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     aside.append(el("h4", null, s.title));
     const dl = el("dl");
     const rows: [string, string][] = [
-      ["Pôle", s.agentId],
+      ["Pôle", s.agentId + (s.dev ? " · pôle dev" : "")],
       ["Rôle", RL[s.role]],
       ["État", LBL[s.s] + (s.raw ? ` (${s.raw})` : "")],
       ["Pilote", s.owner ? s.owner + (s.ownerType === "agent" ? " (agent)" : "") : "—"],

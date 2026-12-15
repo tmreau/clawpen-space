@@ -115,7 +115,30 @@ function norm(row) {
         by: str(row.spawnedBy) ?? (k.includes(":subagent:") ? str(row.parentSessionKey) : null),
         tok: row.totalTokens,
         cost: row.estimatedCostUsd,
+        dev: looksLikeDev(row, k, role),
     };
+}
+// Skills de développement Make.org et vocabulaire « dev » (titres, libellés, groupes).
+const DEV_SKILLS = /\bmake-(feature|plan-executor|plan-resume|code-analyzer|impact-analysis|commit|worktree-init|changelog|prd-mockup|claude-settings|jira-subtask-resume)\b/i;
+const DEV_WORDS = /(^|[^\p{L}])(features?|feat|dev|devs|développ\p{L}*|develop\p{L}*|code|coder|codage|implémen\p{L}*|implement\p{L}*|refacto\p{L}*|commits?|merge request|MR|pull request|PR|build|déploi\p{L}*|deploy\p{L}*|bugs?|fix|hotfix|correctif|plugins?|apps?|applications?|api|frontend|backend|worktrees?|repo|git)(?=$|[^\p{L}])/iu;
+const DEV_PATH = /\/(worktrees?|repos?|src|projects?|git)(\/|$)/i;
+/** Indices qu'une session lance du développement : worktree/dépôt, dossier de code, skill ou titre « dev ». */
+function looksLikeDev(row, key, role) {
+    if (role === "cron" || /:main$/.test(key))
+        return false;
+    const x = row;
+    if (x.worktree || x.repository || x.repositoryWorkspaceId)
+        return true;
+    for (const f of ["spawnedCwd", "execCwd", "workspaceDir"]) {
+        const v = str(x[f]);
+        if (v && DEV_PATH.test(v))
+            return true;
+    }
+    const g = str(x.group);
+    if (g && /\bdev\b/i.test(g))
+        return true;
+    const text = [row.displayName, row.label, row.autoLabel, row.derivedTitle].map(str).filter(Boolean).join(" · ");
+    return DEV_SKILLS.test(text) || DEV_WORDS.test(text);
 }
 function agentInfo(a) {
     return { id: a.id, name: a.identity?.name || a.name || a.id, emoji: a.identity?.emoji || "" };
@@ -229,6 +252,17 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
     syncAgents();
     const ingest = (rows) => {
         state.sessions = rows.filter((r) => !r.archived && !r.isDock).map(norm);
+        // Les sessions lancées par une session dev sont aussi dev (sous-agents d'un make-feature, etc.).
+        const devKeys = new Set(state.sessions.filter((d) => d.dev).map((d) => d.key));
+        for (let changed = true; changed;) {
+            changed = false;
+            for (const d of state.sessions)
+                if (!d.dev && d.role !== "cron" && d.by && devKeys.has(d.by)) {
+                    d.dev = true;
+                    devKeys.add(d.key);
+                    changed = true;
+                }
+        }
         state.ts = Date.now();
         const now = Date.now();
         const ks = new Set();
@@ -588,7 +622,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         aside.append(el("h4", null, s.title));
         const dl = el("dl");
         const rows = [
-            ["Pôle", s.agentId],
+            ["Pôle", s.agentId + (s.dev ? " · pôle dev" : "")],
             ["Rôle", RL[s.role]],
             ["État", LBL[s.s] + (s.raw ? ` (${s.raw})` : "")],
             ["Pilote", s.owner ? s.owner + (s.ownerType === "agent" ? " (agent)" : "") : "—"],

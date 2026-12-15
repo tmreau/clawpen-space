@@ -126,3 +126,10 @@
 .mos-page .mos-h-glow{filter:drop-shadow(0 0 2px #2fbf71)}
 @keyframes mos-h-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
 @media (prefers-reduced-motion:reduce){.mos-page .mos-h-ch.mos-h-play .mos-h-body>g,.mos-page .mos-h-blades,.mos-page .mos-h-ch .mos-h-body>g,.mos-page .mos-h-ch .mos-h-bub{animation:none!important}}
+.mos-page .mos-h-sign-dev{fill:#4ade80;font-family:var(--font-mono,monospace)}
+.mos-page .mos-h-sign-dev2{fill:#cbd5e1}
+.mos-page .mos-h-led{animation:mos-h-blink 1.4s steps(2) infinite}
+.mos-page .mos-h-led1{animation-delay:.45s}
+.mos-page .mos-h-led2{animation-delay:.9s}
+@keyframes mos-h-blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.mos-page .mos-h-led{animation:none!important}}
