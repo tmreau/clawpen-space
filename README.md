@@ -3,6 +3,7 @@
 Plugin OpenClaw « feature plugin » qui ajoute une page native **Open space** dans la barre latérale du Control UI.
 
 - Une pièce par agent (`host.agents`), un bureau par session (`host.sessions.observe`) avec personnage pixel-art (session, sous-agent, robot pour une automation).
+- Filtre « Sessions » : 24 h (par défaut) / 7 jours / toutes. Les sessions actives, en attente ou bloquées restent toujours visibles ; un agent sans session dans la période n'a pas de pièce, sauf en mode « toutes ».
 - États : au travail, en attente, bloquée/interrompue, en pause. Métriques, légende, panneau de détail.
 - Liens d'invocation (`spawnedBy`, ou `parentSessionKey` pour les clés `:subagent:`) : flèches SVG courbes animées, accent entre agents différents, vertes dans le même agent ; sélecteur en cours (par défaut) / + récents (< 15 min) / tous / masqués ; flash « main invoque doc » à l'apparition d'un enfant.
 - Temps réel : la requête observée de l'hôte suit les événements de session ; un rafraîchissement anti-rebond est forcé sur l'événement Gateway `sessions.changed`, avec un secours toutes les 12 s (onglet visible et page affichée).

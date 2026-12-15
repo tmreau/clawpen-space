@@ -18,6 +18,8 @@ const SESSION_LIMIT = 100;
 type St = "work" | "wait" | "block" | "idle";
 type Role = "main" | "sub" | "cron";
 type LinkMode = "live" | "recent" | "all" | "none";
+type Period = "24h" | "7d" | "all";
+const PERIOD_MS: Record<Period, number> = { "24h": 86_400_000, "7d": 7 * 86_400_000, all: Infinity };
 
 type Desk = {
   key: string;
@@ -155,6 +157,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     err: null as string | null,
     sel: null as string | null,
     mode: "live" as LinkMode,
+    period: "24h" as Period,
     presented: initiallyPresented,
   };
   let seen: Set<string> | null = null;
@@ -195,10 +198,20 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     modeButtons.push(b); lkbar.append(b);
   }
   const syncModes = () => modeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.mode)));
+  const pdbar = el("span", "mos-lkbar");
+  pdbar.setAttribute("role", "group"); pdbar.setAttribute("aria-label", "Période affichée");
+  pdbar.append(document.createTextNode("Sessions :"));
+  const periodButtons: HTMLButtonElement[] = [];
+  for (const [p, label] of [["24h", "24 h"], ["7d", "7 jours"], ["all", "toutes"]] as const) {
+    const b = el("button", null, label); b.type = "button"; b.dataset.p = p;
+    b.addEventListener("click", () => { state.period = p; syncPeriods(); render(); });
+    periodButtons.push(b); pdbar.append(b);
+  }
+  const syncPeriods = () => periodButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === state.period)));
   legend.append(
     dot("var(--ok)", "au travail"), dot("var(--warn)", "en attente"), dot("var(--danger)", "bloquée / interrompue"), dot("var(--muted)", "en pause"),
     el("span", null, "🧑 session · 🧒 sous-agent · 🤖 automation"),
-    lineLegend("var(--accent)", "invocation inter-agents"), lineLegend("var(--ok)", "sous-agent du même pôle"), lkbar,
+    lineLegend("var(--accent)", "invocation inter-agents"), lineLegend("var(--ok)", "sous-agent du même pôle"), lkbar, pdbar,
   );
   const freshLine = el("div", "mos-fresh", "Chargement…");
   freshLine.setAttribute("aria-live", "polite");
@@ -218,6 +231,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   root.append(el("h1", null, "Open space"), top, wrap);
   container.append(root);
   syncModes();
+  syncPeriods();
 
   // ---------- Données ----------
   const syncAgents = () => { state.agents = host.agents.rows.map(agentInfo); };
@@ -316,11 +330,21 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   const byKey = (k: string) => state.sessions.find((s) => s.key === k) ?? null;
   const shortK = (k: string) => { const s = byKey(k); return (k.split(":")[1] ?? "?") + (s ? ` · ${s.title}` : ""); };
 
-  function edges(): Edge[] {
+  // Une session est visible si elle est active, bloquée, sélectionnée, ouverte à côté,
+  // ou mise à jour pendant la période choisie.
+  function visibleSessions(): Desk[] {
+    const now = Date.now();
+    const win = PERIOD_MS[state.period];
+    const dockKey = host.dock?.openSessionKey ?? null;
+    return state.sessions.filter((s) => s.s === "work" || s.s === "wait" || s.s === "block"
+      || s.key === state.sel || s.key === dockKey || (fresh.get(s.key) ?? 0) > now || now - s.upd <= win);
+  }
+
+  function edges(vis: Desk[] = visibleSessions()): Edge[] {
     const now = Date.now();
     const out: Edge[] = [];
     if (state.mode === "none") return out;
-    for (const c of state.sessions) {
+    for (const c of vis) {
       if (!c.by) continue;
       const on = c.s === "work" || c.s === "wait";
       const isNew = (fresh.get(c.key) ?? 0) > now;
@@ -347,11 +371,14 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
 
   function render() {
     if (signal.aborted) return;
+    const vis = visibleSessions();
     const groups = new Map<string, { a: AgentInfo; list: Desk[]; busy: number }>();
-    for (const a of state.agents) groups.set(a.id, { a, list: [], busy: 0 });
-    for (const s of state.sessions) {
+    // Les agents sans session dans la période ne sont affichés qu'en mode « toutes ».
+    if (state.period === "all") for (const a of state.agents) groups.set(a.id, { a, list: [], busy: 0 });
+    const known = new Map(state.agents.map((a) => [a.id, a]));
+    for (const s of vis) {
       let g = groups.get(s.agentId);
-      if (!g) { g = { a: { id: s.agentId, name: s.agentId, emoji: "" }, list: [], busy: 0 }; groups.set(s.agentId, g); }
+      if (!g) { g = { a: known.get(s.agentId) ?? { id: s.agentId, name: s.agentId, emoji: "" }, list: [], busy: 0 }; groups.set(s.agentId, g); }
       g.list.push(s);
     }
     const rooms = [...groups.values()];
@@ -378,7 +405,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     retry.hidden = !state.err;
     flashBox.replaceChildren(...flash.map((f) => el("div", "mos-flash", `📣 ${f.text}`)));
 
-    const list = edges();
+    const list = edges(vis);
     const dockKey = host.dock?.openSessionKey ?? null;
     floor.replaceChildren();
     for (const r of rooms) {
@@ -410,7 +437,13 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       room.append(desks);
       floor.append(room);
     }
-    if (state.loaded && !rooms.length) floor.append(el("div", "mos-empty", "Aucun agent ni session visible avec ces droits."));
+    if (state.loaded && !rooms.length) {
+      floor.append(el("div", "mos-empty", state.sessions.length || state.agents.length
+        ? "Aucune session active sur cette période. Choisis « 7 jours » ou « toutes » pour voir les plus anciennes."
+        : "Aucun agent ni session visible avec ces droits."));
+    }
+    const hidden = state.sessions.length - vis.length;
+    if (state.loaded && hidden > 0) floor.append(el("div", "mos-more", `${hidden} session${hidden > 1 ? "s" : ""} plus ancienne${hidden > 1 ? "s" : ""} masquée${hidden > 1 ? "s" : ""}`));
     drawLinks(list);
     detail();
   }
