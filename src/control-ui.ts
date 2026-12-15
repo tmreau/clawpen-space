@@ -145,8 +145,10 @@ function norm(row: ControlUiSession): Desk {
 
 // Skills de développement Make.org et vocabulaire « dev » (titres, libellés, groupes).
 const DEV_SKILLS = /\bmake-(feature|plan-executor|plan-resume|code-analyzer|impact-analysis|commit|worktree-init|changelog|prd-mockup|claude-settings|jira-subtask-resume)\b/i;
-const DEV_WORDS = /(^|[^\p{L}])(features?|feat|dev|devs|développ\p{L}*|develop\p{L}*|code|coder|codage|implémen\p{L}*|implement\p{L}*|refacto\p{L}*|commits?|merge request|MR|pull request|PR|build|déploi\p{L}*|deploy\p{L}*|bugs?|fix|hotfix|correctif|plugins?|apps?|applications?|api|frontend|backend|worktrees?|repo|git)(?=$|[^\p{L}])/iu;
+const DEV_WORDS = /(^|[^\p{L}])(features?|feat|dev|devs|développ\p{L}*|develop\p{L}*|code|coder|codage|implémen\p{L}*|implement\p{L}*|refacto\p{L}*|commits?|merge request|MR|pull request|PR|build|déploi\p{L}*|deploy\p{L}*|bugs?|fix|hotfix|correctif|plugins?|apps?|applications?|api|frontend|backend|worktrees?|repos?|dépôts?|git|projets?|projects?|web|webapp|react|vite\p{L}*|tanstack|next\.?js|typescript|pnpm|npm|docker\p{L}*|containers?|conteneurs?|dockerfile|pipeline|e2e|playwright|prototype|poc|spike|scaffold\p{L}*)(?=$|[^\p{L}])/iu;
 const DEV_PATH = /\/(worktrees?|repos?|src|projects?|git)(\/|$)/i;
+// Racine des projets de code de Thomas (sensible à la casse pour ne pas attraper ~/.openclaw/workspace).
+const CODE_ROOT = /\/home\/[^/]+\/Workspace(\/|$)/;
 
 /** Indices qu'une session lance du développement : worktree/dépôt, dossier de code, skill ou titre « dev ». */
 function looksLikeDev(row: ControlUiSession, key: string, role: Role): boolean {
@@ -155,11 +157,12 @@ function looksLikeDev(row: ControlUiSession, key: string, role: Role): boolean {
   if (x.worktree || x.repository || x.repositoryWorkspaceId) return true;
   for (const f of ["spawnedCwd", "execCwd", "workspaceDir"]) {
     const v = str(x[f]);
-    if (v && DEV_PATH.test(v)) return true;
+    if (v && (DEV_PATH.test(v) || CODE_ROOT.test(v))) return true;
   }
   const g = str(x.group);
   if (g && /\bdev\b/i.test(g)) return true;
-  const text = [row.displayName, row.label, row.autoLabel, row.derivedTitle].map(str).filter(Boolean).join(" · ");
+  const od = (x.observerDigest ?? {}) as Record<string, unknown>;
+  const text = [row.displayName, row.label, row.autoLabel, row.derivedTitle, od.headline, (x.activitySummary as { text?: unknown } | undefined)?.text].map(str).filter(Boolean).join(" · ");
   return DEV_SKILLS.test(text) || DEV_WORDS.test(text);
 }
 
