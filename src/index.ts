@@ -3,7 +3,7 @@ import { defineFeaturePlugin } from "openclaw/plugin-sdk/feature-plugin";
 
 // Aucune opération côté serveur : la page native lit agents et sessions via l'hôte.
 export const contract = defineFeatureContract({
-  pluginId: "make-open-space",
+  pluginId: "clawpen-space",
   operations: {},
   events: {},
 });

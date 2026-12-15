@@ -7,7 +7,7 @@ import {
 } from "openclaw/plugin-sdk/control-ui";
 import "./control-ui.css";
 
-const PLUGIN_ID = "make-open-space";
+const PLUGIN_ID = "clawpen-space";
 const PAGE_ID = "open-space";
 const MAX_DESKS = 9;
 const FALLBACK_REFRESH_MS = 12_000;

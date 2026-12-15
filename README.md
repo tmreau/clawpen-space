@@ -1,4 +1,4 @@
-# Open space (`make-open-space`)
+# Open space (`clawpen-space`)
 
 Plugin OpenClaw « feature plugin » qui ajoute une page native **Open space** dans la barre latérale du Control UI.
 
@@ -18,7 +18,7 @@ openclaw plugins install git:github.com/tmreau/clawpen-space
 openclaw plugins install git:github.com/tmreau/clawpen-space@<tag-ou-commit>
 ```
 
-Mise à jour : `openclaw plugins update make-open-space`.
+Mise à jour : `openclaw plugins update clawpen-space`.
 
 Le dossier `dist/` est versionné : l'installation depuis git ne lance pas de build.
 
