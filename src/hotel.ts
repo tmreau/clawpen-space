@@ -185,37 +185,38 @@ for (const r of [
   [5.6, 0, 8.6, 0.55], [0, 0, 1, 1], [8, 7, 9, 8], [0.05, 4.2, 1, 5.2], [7.2, 1.1, 8.2, 2.1], [0.05, 5.3, 0.95, 7.3], [7.3, 4.2, 8.3, 5.1],
   // Entrée.
   [10.45, 0.35, 10.95, 0.85], [11.35, 0.2, 12.15, 1],
-  // Salon Club.
-  [16.2, 2.0, 18.2, 2.9], [18.7, 2.0, 19.7, 2.9], [15.3, 3.6, 16.2, 5.6], [15.3, 6.0, 16.2, 8.0], [16.9, 3.8, 18.6, 5.3],
-  [19.35, 3.85, 20.05, 4.55], [19.75, 5.05, 20.45, 5.75], [19.05, 6.15, 19.75, 6.85], [15.4, 2.2, 15.8, 2.6], [20.9, 2.3, 21.3, 2.7],
-  // Coin café et jeux.
-  [22, 0, 27.6, 1], [23.05, 1.75, 23.45, 2.15], [24.25, 1.75, 24.65, 2.15], [25.45, 1.75, 25.85, 2.15], [28.9, 1.3, 29.7, 2.1], [29, 0, 30, 1], [20.3, 0.55, 20.7, 0.95],
-  [22.2, 3.6, 25.2, 5.2], [26.6, 6.2, 28.6, 7.2], [29.3, 5.3, 29.7, 5.7],
+  // Coin bar, près de la porte d'entrée.
+  [15.2, 0, 20.6, 1], [16.25, 1.75, 16.65, 2.15], [17.45, 1.75, 17.85, 2.15], [18.65, 1.75, 19.05, 2.15], [21.1, 0.25, 21.9, 1.05], [20.7, 2.5, 21.1, 2.9],
+  // Salon Club, dans l'angle du fond.
+  [23.6, 0.2, 25.6, 1.1], [26.1, 0.2, 27.1, 1.1], [27.3, 0.2, 29.3, 1.1], [22.4, 1.5, 23.3, 3.5], [24.2, 1.8, 26.2, 3.2],
+  [26.65, 1.95, 27.35, 2.65], [26.75, 3.15, 27.45, 3.85], [24.75, 3.65, 25.45, 4.35], [22.4, 0.4, 22.8, 0.8], [29.4, 1.9, 29.8, 2.3], [29.1, 3.4, 30, 4.4],
+  // Jeux.
+  [16.0, 4.4, 19.0, 6.0], [24.0, 6.0, 26.0, 7.0], [29.3, 5.3, 29.7, 5.7],
   // Open space.
   [0.1, 14.3, 0.9, 15.1], [0, 9.6, 1, 10.6], [0, 23, 1, 24], [8.2, 21.6, 9.2, 22.6], [19.2, 21.6, 20.2, 22.6], [29, 22.9, 30, 23.9], [29.3, 9.6, 29.7, 10.0],
 ] as const) blockRect(r[0], r[1], r[2], r[3]);
 
 // Spots de la zone de détente (dans l'ordre de préférence) et du bureau de direction.
 const LOUNGE: Spot[] = [
-  { id: "sofa-a1", pos: { x: 16.7, y: 2.52 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
-  { id: "sofa-a2", pos: { x: 17.7, y: 2.52 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
-  { id: "pp-1", pos: { x: 21.75, y: 4.4 }, face: "px", pose: "stand", lift: 0, act: "pingpong" },
-  { id: "pp-2", pos: { x: 25.65, y: 4.4 }, face: "nx", pose: "stand", lift: 0, act: "pingpong" },
-  { id: "bar-1", pos: { x: 23.25, y: 1.95 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
-  { id: "sofa-b1", pos: { x: 15.85, y: 4.1 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
-  { id: "bf-1", pos: { x: 27.6, y: 5.85 }, face: "py", pose: "stand", lift: 0, act: "babyfoot" },
-  { id: "bf-2", pos: { x: 27.6, y: 7.65 }, face: "ny", pose: "stand", lift: 0, act: "babyfoot" },
-  { id: "arm-1", pos: { x: 19.2, y: 2.52 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
-  { id: "bar-2", pos: { x: 24.45, y: 1.95 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
-  { id: "sofa-b2", pos: { x: 15.85, y: 5.1 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
-  { id: "pil-1", pos: { x: 19.7, y: 4.2 }, face: "nx", pose: "sit", lift: 3, act: "pillow" },
-  { id: "sofa-c1", pos: { x: 15.85, y: 6.5 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
-  { id: "bar-3", pos: { x: 25.65, y: 1.95 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
-  { id: "ice", pos: { x: 28.45, y: 1.7 }, face: "px", pose: "stand", lift: 0, act: "snack" },
-  { id: "sofa-c2", pos: { x: 15.85, y: 7.5 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
-  { id: "pil-2", pos: { x: 20.1, y: 5.4 }, face: "nx", pose: "sit", lift: 3, act: "pillow" },
+  { id: "sofa-a1", pos: { x: 24.1, y: 0.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "sofa-a2", pos: { x: 25.1, y: 0.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "pp-1", pos: { x: 15.55, y: 5.2 }, face: "px", pose: "stand", lift: 0, act: "pingpong" },
+  { id: "pp-2", pos: { x: 19.45, y: 5.2 }, face: "nx", pose: "stand", lift: 0, act: "pingpong" },
+  { id: "bar-1", pos: { x: 16.45, y: 1.95 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
+  { id: "sofa-b1", pos: { x: 22.95, y: 2.0 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
+  { id: "bf-1", pos: { x: 25.0, y: 5.65 }, face: "py", pose: "stand", lift: 0, act: "babyfoot" },
+  { id: "bf-2", pos: { x: 25.0, y: 7.45 }, face: "ny", pose: "stand", lift: 0, act: "babyfoot" },
+  { id: "arm-1", pos: { x: 26.6, y: 0.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "bar-2", pos: { x: 17.65, y: 1.95 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
+  { id: "sofa-b2", pos: { x: 22.95, y: 3.0 }, face: "px", pose: "sit", lift: 9, act: "sofa" },
+  { id: "pil-1", pos: { x: 27.0, y: 2.3 }, face: "nx", pose: "sit", lift: 3, act: "pillow" },
+  { id: "sofa-c1", pos: { x: 27.8, y: 0.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "bar-3", pos: { x: 18.85, y: 1.95 }, face: "ny", pose: "sit", lift: 12, act: "bar" },
+  { id: "ice", pos: { x: 21.5, y: 1.5 }, face: "ny", pose: "stand", lift: 0, act: "snack" },
+  { id: "sofa-c2", pos: { x: 28.8, y: 0.72 }, face: "py", pose: "sit", lift: 9, act: "sofa" },
+  { id: "pil-2", pos: { x: 27.1, y: 3.5 }, face: "nx", pose: "sit", lift: 3, act: "pillow" },
   { id: "cooler", pos: { x: 10.7, y: 1.3 }, face: "ny", pose: "stand", lift: 0, act: "snack" },
-  { id: "pil-3", pos: { x: 19.4, y: 6.5 }, face: "ny", pose: "sit", lift: 3, act: "pillow" },
+  { id: "pil-3", pos: { x: 25.1, y: 4.0 }, face: "ny", pose: "sit", lift: 3, act: "pillow" },
 ];
 const OFFICE_LOUNGE: Spot[] = [
   { id: "throne", pos: { x: 7.7, y: 1.75 }, face: "py", pose: "sit", lift: 10, act: "sofa", office: true },
@@ -689,8 +690,8 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     floorL.append(poly([at(0, y, z), at(0, y + 1.6, z - 3)], { stroke: c, "stroke-width": 1.6, fill: "none" }));
   }
   floorL.append(onWallL(16.5, 18, 28, 50, { fill: "#9b51e0" }), onWallL(18.6, 20, 30, 48, { fill: "#12a5b8" }));
-  floorL.append(onWallR(22.4, 26.2, 34, 48, { fill: "#f4f1ea" }));
-  for (const [k, c] of [[0, "#e5484d"], [1, "#3d7bfd"], [2, "#22a565"]] as const) floorL.append(poly([at(22.8, 0, 44 - k * 4), at(24.6 + k * 0.4, 0, 44 - k * 4)], { stroke: c, "stroke-width": 1.4, fill: "none" }));
+  floorL.append(onWallR(23.4, 27.2, 34, 50, { fill: "#f4f1ea" }));
+  for (const [k, c] of [[0, "#e5484d"], [1, "#3d7bfd"], [2, "#22a565"]] as const) floorL.append(poly([at(23.8, 0, 45 - k * 4), at(25.6 + k * 0.4, 0, 45 - k * 4)], { stroke: c, "stroke-width": 1.4, fill: "none" }));
   // Porte d'entrée sur le mur du fond.
   floorL.append(
     onWallR(DOOR_X - 0.62, DOOR_X + 0.62, 0, 50, { fill: "#6b4f3a" }),
@@ -699,7 +700,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   );
   // Tapis : bureau de direction, salon.
   floorL.append(flat(1.4, 1.4, 6.6, 5.6, "#7a1f2b", { opacity: 0.55, stroke: "#e3b341", "stroke-width": 1.2 }));
-  floorL.append(flat(14.9, 1.6, 21.2, 8.4, "#f08c2e", { opacity: 0.28, stroke: OUTLINE, "stroke-width": 0.6 }));
+  floorL.append(flat(21.8, 0.05, 29.95, 4.7, "#f08c2e", { opacity: 0.28, stroke: OUTLINE, "stroke-width": 0.6 }));
 
   const statics: Obj[] = [];
   // Cloisons vitrées du bureau de direction (x = 9 et y = 8), porte entre y = 6 et 7.
@@ -718,14 +719,14 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   // Déco : bureau de direction.
   statics.push(bookshelf(5.6, 8.6), plant(0, 0, true), bonsai(8, 7), hcLamp(0.05, 4.2), throne(7.2, 1.1));
   statics.push(hcSofa(0.05, 5.3, 2, "px"), hcSofa(7.3, 4.2, 1, "py"));
-  // Déco : entrée, salon Club, coin café et jeux regroupés au fond à droite.
+  // Déco : coin bar près de l'entrée, salon Club dans l'angle du fond, jeux entre les deux.
   statics.push(waterCooler(10.2, 0.1), teleport(11.25, 0.1));
-  statics.push(hcSofa(16.2, 2.0, 2, "py"), hcSofa(18.7, 2.0, 1, "py"), hcSofa(15.3, 3.6, 2, "px"), hcSofa(15.3, 6.0, 2, "px", "#3b2a6b"));
-  statics.push(glassTable(16.9, 3.8, 18.6, 5.3), pillow(19.2, 3.7, "#e5484d"), pillow(19.6, 4.9, "#3d7bfd"), pillow(18.9, 6.0, "#f0b429"));
-  statics.push(hcLamp(15.1, 1.9), rareFan(20.6, 2.0, "#9b51e0"));
-  statics.push(counter(22, 26.6), stool(22.75, 1.45, "#e5484d"), stool(23.95, 1.45, "#3d7bfd"), stool(25.15, 1.45, "#22a565"));
-  statics.push(iceCream(28.8, 1.2), plant(29, 0.1, true), rareFan(20.0, 0.25, "#22a565"));
-  statics.push(pingPong(22.2, 3.6), babyfoot(26.6, 6.2), rareFan(29, 5.0, "#e5487f"));
+  statics.push(counter(15.2, 19.6), stool(15.95, 1.45, "#e5484d"), stool(17.15, 1.45, "#3d7bfd"), stool(18.35, 1.45, "#22a565"));
+  statics.push(iceCream(21.0, 0.15), rareFan(20.4, 2.2, "#22a565"));
+  statics.push(hcSofa(23.6, 0.2, 2, "py"), hcSofa(26.1, 0.2, 1, "py"), hcSofa(27.3, 0.2, 2, "py", "#3b2a6b"), hcSofa(22.4, 1.5, 2, "px"));
+  statics.push(glassTable(24.2, 1.8, 26.2, 3.2), pillow(26.5, 1.8, "#e5484d"), pillow(26.6, 3.0, "#3d7bfd"), pillow(24.6, 3.5, "#f0b429"));
+  statics.push(hcLamp(22.1, 0.1), rareFan(29.1, 1.6, "#9b51e0"), plant(29.1, 3.4, true));
+  statics.push(pingPong(16.0, 4.4), babyfoot(24.0, 6.0), rareFan(29, 5.0, "#e5487f"));
   // Déco : open space.
   statics.push(serverRack(0.1, 14.3), plant(0, 9.6), bonsai(0, 23), plant(8.2, 21.6), plant(19.2, 21.6), plant(29, 22.9, true), hcLamp(29, 9.3));
 
@@ -848,7 +849,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   // Balle de ping-pong (visible quand deux joueurs sont en place).
   const ball = sv("circle", { r: 1.8, fill: "#ffffff", stroke: OUTLINE, "stroke-width": 0.6, class: "mos-h-ball" });
   {
-    const a = at(22.3, 4.4, 16), b = at(25.1, 4.4, 16), m = at(23.7, 4.4, 26);
+    const a = at(16.1, 5.2, 16), b = at(18.9, 5.2, 16), m = at(17.5, 5.2, 26);
     const mo = sv("animateMotion", { dur: "1.1s", repeatCount: "indefinite", path: `M${a[0]},${a[1]} Q${m[0]},${m[1] - 10} ${b[0]},${b[1]} Q${m[0]},${m[1] - 10} ${a[0]},${a[1]}` });
     ball.append(mo);
     ball.style.display = "none";
