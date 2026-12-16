@@ -621,6 +621,27 @@ function clawpenSign(x0: number, top: number): SVGGElement {
   return g;
 }
 
+/** Attribution des pôles d'agents : la direction (main, sinon le 1er agent) au pôle 0, puis les autres agents
+ *  dans l'ordre de la config, en sautant le pôle dev. Partagée avec la vue du haut pour garder les mêmes couleurs. */
+function assignPoles(agents: readonly HotelAgent[], sessions: readonly { agentId: string; dev?: boolean }[]) {
+  const map = new Map<string, number>();
+  const director = agents.find((a) => a.id === "main")?.id ?? agents[0]?.id ?? "main";
+  map.set(director, 0);
+  let next = 1;
+  for (const id of [...agents.map((a) => a.id), ...sessions.filter((s) => !s.dev).map((s) => s.agentId)]) {
+    while (next < POLES.length && POLES[next]!.dev) next++;
+    if (map.has(id) || next >= POLES.length) continue;
+    map.set(id, next++);
+  }
+  return map;
+}
+
+/** Couleur de thème de chaque agent (identique à celle de son pôle dans la vue hôtel). */
+export function agentColors(agents: readonly HotelAgent[], sessions: readonly { agentId: string; dev?: boolean }[]): Map<string, string> {
+  return new Map([...assignPoles(agents, sessions).entries()].map(([id, i]) => [id, colorOfPole(i)]));
+}
+export const HOTEL_DEV_COLOR = DEV_COLOR;
+
 export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotion: () => boolean }) {
   const root = document.createElement("section");
   root.className = "mos-hotel";
@@ -996,19 +1017,6 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
 
   /** Pôle d'une session : pôle dev pour le développement, sinon le pôle de son agent. */
   const poleFor = (s: HotelSession): number | undefined => (s.dev && s.role !== "cron" ? DEV_POLE : poleOf.get(s.agentId));
-
-  function assignPoles(agents: readonly HotelAgent[], sessions: readonly HotelSession[]) {
-    const map = new Map<string, number>();
-    const director = agents.find((a) => a.id === "main")?.id ?? agents[0]?.id ?? "main";
-    map.set(director, 0);
-    let next = 1;
-    for (const id of [...agents.map((a) => a.id), ...sessions.filter((s) => !s.dev).map((s) => s.agentId)]) {
-      while (next < POLES.length && POLES[next]!.dev) next++;
-      if (map.has(id) || next >= POLES.length) continue;
-      map.set(id, next++);
-    }
-    return map;
-  }
 
   let lastU: HotelUpdate | null = null;
 

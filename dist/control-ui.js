@@ -1,6 +1,6 @@
 import { defineControlUiPlugin, } from "openclaw/plugin-sdk/control-ui";
 import "./control-ui.css";
-import { mountHotel } from "./hotel.js";
+import { agentColors, mountHotel } from "./hotel.js";
 const PLUGIN_ID = "clawpen-space";
 const PAGE_ID = "open-space";
 const MAX_DESKS = 9;
@@ -454,6 +454,8 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
             r.list.sort((a, b) => ORD[a.s] - ORD[b.s] || b.upd - a.upd);
             r.busy = r.list.filter((s) => s.s === "work").length;
         }
+        // Même couleur de thème que le pôle de l'agent dans la vue hôtel.
+        const colors = agentColors(state.agents, vis);
         const fixed = (id) => (id === directorId ? 0 : id === DEV_ROOM ? 1 : 2);
         rooms.sort((a, b) => fixed(a.a.id) - fixed(b.a.id) || b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
         const now = Date.now();
@@ -487,6 +489,11 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         floor.replaceChildren();
         for (const r of rooms) {
             const room = el("section", "mos-room" + (r.busy ? " mos-busy" : "") + (r.a.id === DEV_ROOM ? " mos-room-dev" : "") + (r.a.id === directorId ? " mos-room-dir" : ""));
+            const col = r.a.id === DEV_ROOM ? null : colors.get(r.a.id);
+            if (col) {
+                room.classList.add("mos-room-agent");
+                room.style.setProperty("--mos-agent", col);
+            }
             room.dataset.agent = r.a.id;
             room.setAttribute("role", "listitem");
             room.setAttribute("aria-label", `Pôle ${r.a.name}`);

@@ -134,8 +134,11 @@
 @keyframes mos-h-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.mos-page .mos-h-led{animation:none!important}}
 /* Pôles fixes de la vue du haut : direction (toujours en premier) et pôle dev. */
-.mos-page .mos-room.mos-room-dir{border-color:color-mix(in srgb,#e3b341 65%,var(--border-strong,var(--border)))}
-.mos-page .mos-room.mos-room-dir .mos-nm{border-color:#e3b341}
 .mos-page .mos-room.mos-room-dev{border-color:color-mix(in srgb,#22c55e 60%,var(--border-strong,var(--border)));
  background:repeating-conic-gradient(color-mix(in srgb,var(--card) 80%,#111827 20%) 0 25%,color-mix(in srgb,var(--card) 88%,#111827 12%) 0 50%) 0 0/22px 22px}
 .mos-page .mos-room.mos-room-dev .mos-nm{background:#1b1f24;color:#4ade80;border-color:#22c55e}
+/* Tuiles d'agent aux couleurs de leur pôle dans la vue hôtel (direction comprise). */
+.mos-page .mos-room.mos-room-agent{border-color:color-mix(in srgb,var(--mos-agent) 70%,var(--border-strong,var(--border)));
+ background:repeating-conic-gradient(color-mix(in srgb,var(--card) 86%,var(--mos-agent) 14%) 0 25%,color-mix(in srgb,var(--card) 93%,var(--mos-agent) 7%) 0 50%) 0 0/22px 22px}
+.mos-page .mos-room.mos-room-agent .mos-nm{border-color:var(--mos-agent);background:color-mix(in srgb,var(--elevated,var(--card)) 78%,var(--mos-agent) 22%)}
+.mos-page .mos-room.mos-room-agent.mos-busy,.mos-page .mos-room.mos-room-dev.mos-busy{box-shadow:0 0 0 2px color-mix(in srgb,var(--mos-wk) 45%,transparent)}
