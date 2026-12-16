@@ -40,7 +40,11 @@ type Desk = {
   dev: boolean;
 };
 type AgentInfo = { id: string; name: string; emoji: string };
-type Edge = { id: string; from: string; to: string; fa: string; ta: string; on: boolean; isNew: boolean };
+/** fa/ta : agents (libellés) ; fr/tr : pôles affichés (ancrage des flèches). */
+type Edge = { id: string; from: string; to: string; fa: string; ta: string; fr: string; tr: string; on: boolean; isNew: boolean };
+/** Clé du pôle dev dans la vue du haut (pas un agent). */
+const DEV_ROOM = "__dev";
+const roomOf = (s: Desk) => (s.dev && s.role !== "cron" ? DEV_ROOM : s.agentId);
 
 const LBL: Record<St, string> = { work: "au travail", wait: "en attente", block: "bloquée", idle: "en pause" };
 const ORD: Record<St, number> = { work: 0, wait: 1, block: 2, idle: 3 };
@@ -199,7 +203,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   const metric = (label: string) => {
     const d = el("div", "mos-m"); const b = el("b", null, "–"); d.append(b, el("span", null, label)); metrics.append(d); return b;
   };
-  const mAg = metric("pôles (agents)");
+  const mAg = metric("pôles");
   const mWk = metric("au travail");
   const mBl = metric("bloquées");
   const mD1 = metric("actives sur 24 h");
@@ -386,7 +390,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
         if (state.mode === "live") continue;
         if (state.mode === "recent" && now - c.upd > RECENT_MS) continue;
       }
-      out.push({ id: `${c.by}>${c.key}`, from: c.by, to: c.key, fa: c.by.split(":")[1] ?? "?", ta: c.agentId, on, isNew });
+      out.push({ id: `${c.by}>${c.key}`, from: c.by, to: c.key, fa: c.by.split(":")[1] ?? "?", ta: c.agentId, fr: (byKey(c.by) ? roomOf(byKey(c.by)!) : c.by.split(":")[1] ?? "?"), tr: roomOf(c), on, isNew });
     }
     return out;
   }
@@ -407,12 +411,17 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     if (signal.aborted) return;
     const vis = visibleSessions();
     const groups = new Map<string, { a: AgentInfo; list: Desk[]; busy: number }>();
-    // Les agents sans session dans la période ne sont affichés qu'en mode « toutes ».
-    if (state.period === "all") for (const a of state.agents) groups.set(a.id, { a, list: [], busy: 0 });
     const known = new Map(state.agents.map((a) => [a.id, a]));
+    // Pôles fixes, toujours affichés : la direction (agent par défaut) en premier, puis le pôle dev.
+    const directorId = known.has("main") ? "main" : state.agents[0]?.id ?? "main";
+    groups.set(directorId, { a: known.get(directorId) ?? { id: directorId, name: directorId, emoji: "" }, list: [], busy: 0 });
+    groups.set(DEV_ROOM, { a: { id: DEV_ROOM, name: "Pôle dev", emoji: "</>" }, list: [], busy: 0 });
+    // Les autres agents sans session dans la période ne sont affichés qu'en mode « toutes ».
+    if (state.period === "all") for (const a of state.agents) if (!groups.has(a.id)) groups.set(a.id, { a, list: [], busy: 0 });
     for (const s of vis) {
-      let g = groups.get(s.agentId);
-      if (!g) { g = { a: known.get(s.agentId) ?? { id: s.agentId, name: s.agentId, emoji: "" }, list: [], busy: 0 }; groups.set(s.agentId, g); }
+      const rk = roomOf(s);
+      let g = groups.get(rk);
+      if (!g) { g = { a: known.get(rk) ?? { id: rk, name: rk, emoji: "" }, list: [], busy: 0 }; groups.set(rk, g); }
       g.list.push(s);
     }
     const rooms = [...groups.values()];
@@ -420,7 +429,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       r.list.sort((a, b) => ORD[a.s] - ORD[b.s] || b.upd - a.upd);
       r.busy = r.list.filter((s) => s.s === "work").length;
     }
-    rooms.sort((a, b) => b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
+    const fixed = (id: string) => (id === directorId ? 0 : id === DEV_ROOM ? 1 : 2);
+    rooms.sort((a, b) => fixed(a.a.id) - fixed(b.a.id) || b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
 
     const now = Date.now();
     let wk = 0, bl = 0, d1 = 0;
@@ -443,14 +453,14 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const dockKey = host.dock?.openSessionKey ?? null;
     floor.replaceChildren();
     for (const r of rooms) {
-      const room = el("section", "mos-room" + (r.busy ? " mos-busy" : ""));
+      const room = el("section", "mos-room" + (r.busy ? " mos-busy" : "") + (r.a.id === DEV_ROOM ? " mos-room-dev" : "") + (r.a.id === directorId ? " mos-room-dir" : ""));
       room.dataset.agent = r.a.id; room.setAttribute("role", "listitem"); room.setAttribute("aria-label", `Pôle ${r.a.name}`);
       const pl = el("div", "mos-plaque");
       pl.append(el("span", "mos-nm", (r.a.emoji ? r.a.emoji + " " : "") + r.a.name));
       pl.append(el("span", "mos-ct", `${r.busy} au travail · ${r.list.length} session${r.list.length > 1 ? "s" : ""}`));
       room.append(pl);
       const desks = el("div", "mos-desks");
-      if (!r.list.length) desks.append(el("div", "mos-empty", "Bureau vide — aucune session."));
+      if (!r.list.length) desks.append(el("div", "mos-empty", r.a.id === DEV_ROOM ? "Aucune session de développement sur cette période." : "Bureau vide — aucune session."));
       for (const s of r.list.slice(0, MAX_DESKS)) {
         const rl = roleOf(s.key, list);
         const d = el("button", `mos-desk mos-st-${s.s}` + (state.sel === s.key ? " mos-sel" : "") + (rl.caller ? " mos-caller" : "") + (rl.callee ? " mos-callee" : "")
@@ -463,7 +473,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
         sc.append(sprite(s.role === "cron" ? "r" : "p", s.role === "main" ? (s.owner ?? s.key) : s.key, s.role === "sub"));
         sc.append(el("div", "mos-mon"), el("div", "mos-tbl"));
         if (s.s === "idle") sc.append(el("span", "mos-cup", "☕"));
-        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s]));
+        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s] + (r.a.id === DEV_ROOM ? ` · ${s.agentId}` : "")));
         d.addEventListener("click", () => select(s.key));
         desks.append(d);
       }
@@ -514,8 +524,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     }
     const want = new Set<string>();
     for (const e of list) {
-      const a = anchor(e.from, e.fa);
-      const b = anchor(e.to, e.ta);
+      const a = anchor(e.from, e.fr);
+      const b = anchor(e.to, e.tr);
       if (!a || !b) continue;
       if (Math.abs(a.x - b.x) < 2 && Math.abs(a.y - b.y) < 2) continue;
       const cross = e.fa !== e.ta;

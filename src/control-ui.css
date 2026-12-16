@@ -133,3 +133,9 @@
 .mos-page .mos-h-led2{animation-delay:.9s}
 @keyframes mos-h-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.mos-page .mos-h-led{animation:none!important}}
+/* Pôles fixes de la vue du haut : direction (toujours en premier) et pôle dev. */
+.mos-page .mos-room.mos-room-dir{border-color:color-mix(in srgb,#e3b341 65%,var(--border-strong,var(--border)))}
+.mos-page .mos-room.mos-room-dir .mos-nm{border-color:#e3b341}
+.mos-page .mos-room.mos-room-dev{border-color:color-mix(in srgb,#22c55e 60%,var(--border-strong,var(--border)));
+ background:repeating-conic-gradient(color-mix(in srgb,var(--card) 80%,#111827 20%) 0 25%,color-mix(in srgb,var(--card) 88%,#111827 12%) 0 50%) 0 0/22px 22px}
+.mos-page .mos-room.mos-room-dev .mos-nm{background:#1b1f24;color:#4ade80;border-color:#22c55e}
