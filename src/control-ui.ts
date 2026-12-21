@@ -6,12 +6,17 @@ import {
   type ControlUiSessionListSubscription,
 } from "openclaw/plugin-sdk/control-ui";
 import "./control-ui.css";
-import { agentColors, mountHotel } from "./hotel.js";
+import { createFeatureClient } from "openclaw/plugin-sdk/feature-contract";
+import { mountHotel } from "./hotel.js";
+import { computeLayout, floorName, type Layout } from "./layout.js";
+import { DEFAULT_CONFIG, normalizeConfig, type OpenSpaceConfig } from "./config-schema.js";
+import type { contract } from "./index.js";
 
 const PLUGIN_ID = "clawpen-space";
 const PAGE_ID = "open-space";
 const MAX_DESKS = 9;
 const FALLBACK_REFRESH_MS = 12_000;
+const CONFIG_REFRESH_MS = 60_000;
 const RECENT_MS = 15 * 60_000;
 const FRESH_MS = 6_000;
 const SESSION_LIMIT = 100;
@@ -36,21 +41,14 @@ type Desk = {
   by: string | null;
   tok: number | undefined;
   cost: number | undefined;
-  /** Session de développement (code, feature, app…) : va au pôle dev de la vue hôtel. */
+  /** Session de développement (code, feature, app…) : va au pôle dev de son groupe. */
   dev: boolean;
+  /** Dossier de travail (rattache un travail de développement à une famille d'agents). */
+  cwd: string | null;
 };
 type AgentInfo = { id: string; name: string; emoji: string };
 /** fa/ta : agents (libellés) ; fr/tr : pôles affichés (ancrage des flèches). */
 type Edge = { id: string; from: string; to: string; fa: string; ta: string; fr: string; tr: string; on: boolean; isNew: boolean };
-/** Clé du pôle dev dans la vue du haut quand aucun agent dev n'existe (pas un agent). */
-const DEV_ROOM = "__dev";
-/** Agent propriétaire du pôle dev : id « dev » ou finissant par « -dev » / « _dev » (ex. make-dev). */
-const DEV_AGENT_RE = /(^|[-_])dev$/i;
-let devAgentId: string | null = null;
-/** Pôle de la vue du haut : celui de l'agent dev (ou le pôle dev générique) pour le développement. */
-const devRoom = () => devAgentId ?? DEV_ROOM;
-const isDevRoom = (id: string) => id === devRoom();
-const roomOf = (s: Desk) => (s.dev && s.role !== "cron" ? devRoom() : s.agentId);
 
 const LBL: Record<St, string> = { work: "au travail", wait: "en attente", block: "bloquée", idle: "en pause" };
 const ORD: Record<St, number> = { work: 0, wait: 1, block: 2, idle: 3 };
@@ -150,6 +148,7 @@ function norm(row: ControlUiSession): Desk {
     tok: row.totalTokens,
     cost: row.estimatedCostUsd,
     dev: looksLikeDev(row, k, role),
+    cwd: str(x.spawnedCwd) ?? str(x.execCwd) ?? str(x.workspaceDir) ?? null,
   };
 }
 
@@ -282,9 +281,27 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   };
   const syncAgents = () => {
     state.agents = host.agents.rows.map(agentInfo);
-    devAgentId = state.agents.find((a) => DEV_AGENT_RE.test(a.id) && a.id !== directorOf())?.id ?? null;
   };
-  const roles = () => ({ directorId: directorOf(), devAgentId });
+
+  // ---------- Immeuble : familles d'agents et étages (configuration du plugin) ----------
+  let cfg: OpenSpaceConfig = DEFAULT_CONFIG;
+  let layout: Layout = computeLayout([], [], null, cfg);
+  const relayout = (vis: readonly Desk[]) => { layout = computeLayout(state.agents, vis, directorOf(), cfg); return layout; };
+  /** Pièce de la vue du haut : agent titulaire du pôle de la session, ou pôle dev générique de son groupe. */
+  const roomOf = (s: Desk) => { const p = layout.poleOfSession(s); return p ? layout.roomOf(p) : s.agentId; };
+  const isDevRoom = (id: string) => layout.poles.some((p) => p.dev && layout.roomOf(p) === id);
+  const client = createFeatureClient<typeof contract>({ pluginId: PLUGIN_ID, operations: { layout: { kind: "query" } } }, host);
+  const loadConfig = async () => {
+    try {
+      const next = normalizeConfig(await client.invoke("layout", {}));
+      if (signal.aborted || JSON.stringify(next) === JSON.stringify(cfg)) return;
+      cfg = next;
+      render();
+    } catch { /* backend indisponible : on garde la dernière configuration connue */ }
+  };
+  void loadConfig();
+  const cfgTimer = setInterval(() => { if (state.presented && !document.hidden) void loadConfig(); }, CONFIG_REFRESH_MS);
+  signal.addEventListener("abort", () => clearInterval(cfgTimer), { once: true });
   syncAgents();
 
   const ingest = (rows: readonly ControlUiSession[]) => {
@@ -430,13 +447,20 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const vis = visibleSessions();
     const groups = new Map<string, { a: AgentInfo; list: Desk[]; busy: number }>();
     const known = new Map(state.agents.map((a) => [a.id, a]));
-    // Pôles fixes, toujours affichés : la direction (agent par défaut) en premier, puis le pôle dev
-    // (l'agent dev s'il existe, sinon un pôle générique).
-    const directorId = directorOf();
+    // Pôles fixes, toujours affichés : la direction (agent par défaut) en premier, puis les pôles dev
+    // de chaque groupe (open space, familles), dans l'ordre des étages.
+    relayout(vis);
+    const directorId = layout.directorId;
     groups.set(directorId, { a: known.get(directorId) ?? { id: directorId, name: directorId, emoji: "" }, list: [], busy: 0 });
-    const dr = devRoom();
-    const devA = devAgentId ? known.get(devAgentId) : undefined;
-    groups.set(dr, { a: devA ? { ...devA, emoji: "</> " + (devA.emoji || "") } : { id: DEV_ROOM, name: "Pôle dev", emoji: "</>" }, list: [], busy: 0 });
+    const poleOrder = new Map<string, number>();
+    layout.poles.forEach((p, i) => poleOrder.set(layout.roomOf(p), i));
+    for (const p of layout.poles) {
+      if (!p.dev) continue;
+      const id = layout.roomOf(p);
+      const a = p.agentId ? known.get(p.agentId) : undefined;
+      const fl = layout.floors[p.floor];
+      groups.set(id, { a: { id, name: a ? a.name : `Pôle dev · ${fl?.label ?? p.group}`, emoji: "</> " + (a?.emoji ?? "") }, list: [], busy: 0 });
+    }
     // Les autres agents sans session dans la période ne sont affichés qu'en mode « toutes ».
     if (state.period === "all") for (const a of state.agents) if (!groups.has(a.id)) groups.set(a.id, { a, list: [], busy: 0 });
     for (const s of vis) {
@@ -451,9 +475,11 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       r.busy = r.list.filter((s) => s.s === "work").length;
     }
     // Même couleur de thème que le pôle de l'agent dans la vue hôtel.
-    const colors = agentColors(state.agents, vis, roles());
+    const colors = layout.colorOfAgent;
     const fixed = (id: string) => (id === directorId ? 0 : isDevRoom(id) ? 1 : 2);
-    rooms.sort((a, b) => fixed(a.a.id) - fixed(b.a.id) || b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
+    rooms.sort((a, b) => fixed(a.a.id) - fixed(b.a.id)
+      || (fixed(a.a.id) === 1 ? (poleOrder.get(a.a.id) ?? 0) - (poleOrder.get(b.a.id) ?? 0) : 0)
+      || b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
 
     const now = Date.now();
     let wk = 0, bl = 0, d1 = 0;
@@ -498,7 +524,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
         sc.append(sprite(s.role === "cron" ? "r" : "p", s.role === "main" ? (s.owner ?? s.key) : s.key, s.role === "sub"));
         sc.append(el("div", "mos-mon"), el("div", "mos-tbl"));
         if (s.s === "idle") sc.append(el("span", "mos-cup", "☕"));
-        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s] + (isDevRoom(r.a.id) && s.agentId !== devAgentId ? ` · ${s.agentId}` : "")));
+        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s] + (isDevRoom(r.a.id) && s.agentId !== r.a.id ? ` · ${s.agentId}` : "")));
         d.addEventListener("click", () => select(s.key));
         desks.append(d);
       }
@@ -518,7 +544,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const nowF = Date.now();
     hotel.update({
       agents: state.agents,
-      roles: roles(),
+      layout,
       sessions: vis,
       selected: state.sel,
       fresh: new Set([...fresh].filter(([, t]) => t > nowF).map(([k]) => k)),
@@ -602,6 +628,13 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     links.querySelectorAll<SVGGElement>("g.mos-lk").forEach((g) => { if (!want.has(g.id)) g.remove(); });
   }
 
+  function poleLabel(s: Desk): string {
+    const p = layout.poleOfSession(s);
+    if (!p) return "—";
+    const fl = layout.floors[p.floor];
+    return `${p.emoji ? p.emoji + " " : ""}${p.name}${p.dev ? " (pôle dev)" : ""} · ${floorName(p.floor)}${fl ? " " + fl.label : ""}`;
+  }
+
   function detail() {
     const s = state.sel ? byKey(state.sel) : null;
     aside.replaceChildren();
@@ -609,7 +642,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     aside.append(el("h4", null, s.title));
     const dl = el("dl");
     const rows: [string, string][] = [
-      ["Pôle", s.agentId + (s.dev ? " · pôle dev" : "")],
+      ["Agent", s.agentId],
+      ["Pôle", poleLabel(s)],
       ["Rôle", RL[s.role]],
       ["État", LBL[s.s] + (s.raw ? ` (${s.raw})` : "")],
       ["Pilote", s.owner ? s.owner + (s.ownerType === "agent" ? " (agent)" : "") : "—"],

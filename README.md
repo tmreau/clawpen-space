@@ -6,17 +6,45 @@ Plugin OpenClaw « feature plugin » qui ajoute une page native **Open space** d
 - Filtre « Sessions » : 24 h (par défaut) / 7 jours / toutes. Les sessions actives, en attente ou bloquées restent toujours visibles ; un agent sans session dans la période n'a pas de pièce, sauf en mode « toutes ».
 - Vue hôtel (en bas de page, masquable, état mémorisé) : open space isométrique façon Habbo Hotel. Bureau de direction vitré pour `main` (îlot en bois sombre, fauteuils en cuir, bibliothèque, canapé) un pôle dev et 5 pôles d'agents dans l'open space. Chaque agent a sa couleur (t-shirts, chaises, tapis, plaque, légende) ; la direction est en costume. Déco en mobis façon Habbo : canapés et fauteuils Club (HC), trône, lampes Club, bonsaïs, ventilateurs rares, téléporteur, machine à glaces, coussins rares, table basse en verre, Mochamaster ; plus coin café, frigo, ping-pong, babyfoot, tableau blanc et affiche clawpen encadrée. Pôle dev (`</>`, près du tableau blanc : bureaux noirs, double écran avec du code, fauteuils gamer, baie de serveurs, canard en caoutchouc) : toute session de développement y va, quel que soit son agent, et ses personnages portent un casque audio. Une session est « dev » si elle a un worktree/dépôt, travaille dans un dossier de code (`/worktrees/`, `/repos/`, `/src/`…), appartient à un groupe « dev », mentionne un skill de dev Make.org (`make-feature`, `make-plan-executor`, `make-commit`…) ou un vocabulaire de dev dans son titre ou son résumé d'activité (feature, code, implémentation, commit, MR/PR, build, plugin, app, projet, web, React, Vite, Docker, conteneur, dépôt, prototype…), travaille sous `~/Workspace/`, ou a été lancée par une session dev. Les automations et les sessions principales d'agent n'y vont jamais. Une session active (au travail, en attente, bloquée) s'assoit à un bureau de son pôle ; une session en pause va en zone de détente (canapés HC, ping-pong, bar, babyfoot, coussins, machine à glaces, fontaine ; la direction profite d'abord du trône et du coin salon de son bureau) et revient à son bureau quand elle se remet au travail. Toute session qui devient visible (nouvelle, invoquée, ou révélée par un filtre) entre par la porte ; toute session masquée (filtre, archivage) sort par la porte. Déplacements par recherche de chemin sur la grille de la pièce (contournement du mobilier, passage par la porte vitrée de la direction). Bulles et écrans selon l'état ; clic sur un personnage = sélection.
 - Vue du haut : la tuile de l'agent par défaut (`main`) est fixe, toujours affichée en premier ; la tuile « </> Pôle dev » est fixe, toujours affichée en second et regroupe les sessions de développement de tous les agents (même règle que la vue hôtel) ; les autres pôles d'agents suivent, triés par activité, et n'apparaissent que s'ils ont des sessions dans la période (ou en mode « toutes »).
-- **Pôles** (depuis 0.2.0) :
-  - **Direction** : l'agent par défaut de la Gateway (`host.agents.defaultId`), sinon `main`, sinon le premier agent.
-  - **Pôle dev** : s'il existe un agent dont l'id est `dev` ou finit par `-dev` / `_dev` (ex. `make-dev`), le pôle dev **est** son pôle : il porte son nom et son emoji, reçoit toutes ses sessions et les sessions de développement des autres agents. Sans agent dev, un pôle « </> Pôle dev » générique est affiché comme avant.
-  - **Autres agents** : îlots regroupés par **famille de préfixe** (partie de l'id avant le premier tiret : `make-product` et `make-ops` côte à côte), dans l'ordre de la config. S'il y a plus d'agents que d'îlots (5), ceux qui ont des sessions sur la période passent d'abord.
-  - **Détection dev resserrée** : indices structurels (worktree/dépôt, dossier de code, `~/Workspace/`, groupe « dev », lancée par une session dev), skills `make-*` de dev, et seulement quelques mots propres au développement (feature, implémentation, refacto, MR/PR, merge/pull request, hotfix, bugfix, worktree). Les mots courants (app, api, plugin, projet, web, git, build…) ne suffisent plus.
+- **Immeuble à étages** (depuis 0.3.0) — la vue hôtel montre un étage à la fois (onglets **RDC**, **+1**, **+2**…, avec le nombre de personnages) ; les personnages changent d'étage par l'**ascenseur** (mur du fond, voyant d'étage) :
+  - **RDC** : la **direction** (agent par défaut de la Gateway, un seul pôle, bureau vitré) et la **salle de détente** (bar, salon Club, ping-pong, babyfoot), où vont les sessions en pause de **tous** les étages. Les nouvelles sessions entrent par la porte du RDC et prennent l'ascenseur ; celles qui disparaissent redescendent et sortent par la porte.
+  - **+1 — open space** : les agents **sans famille**, avec un **pôle dev** à l'emplacement 1, tenu par l'agent `dev` (sinon pôle dev générique).
+  - **+2, +3… — une salle par famille** configurée, dans l'ordre de la config, avec **son propre pôle dev** tenu par l'agent `<préfixe>dev` (ex. `make-dev`). Un groupe qui dépasse son nombre de pôles continue à l'étage suivant.
+  - **Travail de développement** : une session « dev » va au pôle dev de **sa famille** (celle de son agent), ou, pour la direction et les agents sans famille, de la famille dont un fragment de chemin (`paths`) apparaît dans son dossier de travail ; sinon au pôle dev de l'open space.
+  - **Détection dev** : indices structurels (worktree/dépôt, dossier de code, `~/Workspace/`, groupe « dev », lancée par une session dev), skills `make-*` de dev, et quelques mots propres au développement (feature, implémentation, refacto, MR/PR, merge/pull request, hotfix, bugfix, worktree).
+  - **Vue du haut** : direction, puis les pôles dev (un par groupe, dans l'ordre des étages), puis les autres agents par activité ; les couleurs sont celles de la vue hôtel. Le panneau de détail indique le pôle et l'étage.
 - États : au travail, en attente, bloquée/interrompue, en pause. Métriques, légende, panneau de détail.
 - Liens d'invocation (`spawnedBy`, ou `parentSessionKey` pour les clés `:subagent:`) : flèches SVG courbes animées, accent entre agents différents, vertes dans le même agent ; sélecteur en cours (par défaut) / + récents (< 15 min) / tous / masqués ; flash « main invoque doc » à l'apparition d'un enfant.
 - Temps réel : la requête observée de l'hôte suit les événements de session ; un rafraîchissement anti-rebond est forcé sur l'événement Gateway `sessions.changed`, avec un secours toutes les 12 s (onglet visible et page affichée).
 - « Ouvrir à côté » via `host.dock.openSession` si l'hôte le propose, et « Aller à la session » via `host.sessions.open`.
 
-Aucune opération serveur ni outil d'agent : `src/index.ts` ne déclare qu'un contrat vide.
+
+## Configuration
+
+Dans la config OpenClaw, sous `plugins.entries.clawpen-space.config` (prise en compte sans réinstaller, relue toutes les minutes par la page) :
+
+```json5
+{
+  polesPerFloor: 6,              // pôles par étage, pôle dev compris (1 à 6) ; la direction a toujours un seul pôle
+  openSpaceLabel: "Open space",  // nom de l'étage +1
+  families: [
+    {
+      id: "makeorg",             // identifiant stable
+      label: "Make.org",         // nom de l'étage
+      prefix: "make-",           // agents dont l'id commence par ce préfixe
+      emoji: "🏢",
+      paths: ["/Workspace/makeorg"], // le travail de dev fait dans ces dossiers va au pôle dev de la famille
+      polesPerFloor: 6,          // optionnel : remplace la valeur globale
+    },
+  ],
+}
+```
+
+```sh
+openclaw config set plugins.entries.clawpen-space.config '{"families":[{"id":"makeorg","label":"Make.org","prefix":"make-","emoji":"🏢","paths":["/Workspace/makeorg"]}]}' --strict-json
+```
+
+Le plugin expose une seule opération serveur, en lecture (`layout`), qui renvoie cette configuration normalisée à la page. Aucun outil d'agent.
 
 ## Installer depuis GitHub
 
@@ -34,7 +62,7 @@ Le dossier `dist/` est versionné : l'installation depuis git ne lance pas de bu
 
 ```sh
 npm install
-npm run build      # régénère dist/ et le manifeste, à committer
+npm run build      # régénère dist/ et le manifeste (schéma de config compris), à committer
 npm run validate
 openclaw plugins install --force .
 ```

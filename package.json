@@ -1,10 +1,10 @@
 {
   "name": "openclaw-plugin-clawpen-space",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json && openclaw plugins build",
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --external:openclaw --external:\"openclaw/*\" --outfile=dist/index.js --log-level=warning && openclaw plugins build && node scripts/manifest-config.mjs",
     "validate": "openclaw plugins validate --json",
     "pack": "openclaw plugins pack --json"
   },
@@ -19,7 +19,8 @@
   "devDependencies": {
     "openclaw": "2026.11.10",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "typebox": "1.4.3"
   },
   "openclaw": {
     "extensions": [

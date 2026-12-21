@@ -2,19 +2,88 @@
   "id": "clawpen-space",
   "name": "Open space",
   "description": "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {}
+    "properties": {
+      "polesPerFloor": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 6,
+        "default": 6,
+        "description": "Nombre de pôles par étage, pôle dev compris (1 à 6). La direction a toujours un seul pôle, au RDC."
+      },
+      "openSpaceLabel": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40,
+        "default": "Open space",
+        "description": "Nom de l'étage des agents sans famille (+1)."
+      },
+      "families": {
+        "type": "array",
+        "maxItems": 12,
+        "default": [],
+        "description": "Familles d'agents. Chaque famille a son étage (+2, +3…, dans cet ordre), avec son propre pôle dev.",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "prefix"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+              "description": "Identifiant de la famille (ex. makeorg)."
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40,
+              "description": "Nom de l'étage (ex. Make.org). Par défaut : l'id."
+            },
+            "prefix": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 32,
+              "description": "Préfixe d'id des agents de la famille (ex. make-)."
+            },
+            "emoji": {
+              "type": "string",
+              "maxLength": 16,
+              "description": "Emoji de l'étage."
+            },
+            "paths": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 200
+              },
+              "description": "Fragments de chemin (ex. /Workspace/makeorg) : le travail de développement fait dans ces dossiers va au pôle dev de la famille."
+            },
+            "polesPerFloor": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "description": "Pôles par étage pour cette famille (remplace la valeur globale)."
+            }
+          }
+        }
+      }
+    }
   },
   "activation": {
     "onStartup": true
   },
   "controlUi": {
-    "entry": "dist/control-ui/046922f1577c7144b56cc5e57772f31e7b143ebefc08e6aa489071c006679b73/index.js",
+    "entry": "dist/control-ui/dc6f2369b7fa65c48edbc7d27fd3de0d3718316e91e498128cfe725f8ec963c2/index.js",
     "styles": [
-      "dist/control-ui/046922f1577c7144b56cc5e57772f31e7b143ebefc08e6aa489071c006679b73/index.css"
+      "dist/control-ui/dc6f2369b7fa65c48edbc7d27fd3de0d3718316e91e498128cfe725f8ec963c2/index.css"
     ]
   },
   "contracts": {
