@@ -611,7 +611,7 @@ function clawppSign(x0, top) {
     const t = sv("text", { x: 25, y: 15.5, class: "mos-h-neon" });
     t.textContent = "clawpp";
     const st = sv("text", { x: 25.5, y: 23.5, class: "mos-h-neon2" });
-    st.textContent = "P E N · P L A N";
+    st.textContent = "PEN · PLAN";
     g.append(t, st);
     return g;
 }
