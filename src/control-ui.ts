@@ -219,10 +219,14 @@ function mountOpenPlan(container: HTMLElement, host: ControlUiHost, signal: Abor
   retry.addEventListener("click", () => { void refreshAll(); });
   live.append(liveDot, freshLine, retry);
   const titleLeft = el("div", "mos-title");
-  titleLeft.append(live);
 
-  // Filtres : deux contrôles segmentés, chacun avec son intitulé.
+  // Bloc de droite : Statut (pastille « En direct »), puis les deux filtres en contrôles segmentés, chacun avec son intitulé.
   const filters = el("div", "mos-filters");
+  {
+    const g = el("div", "mos-filter mos-filter-status");
+    g.append(el("span", "mos-filter-l", "Statut"), live);
+    filters.append(g);
+  }
   const segmented = <K extends string>(label: string, aria: string, opts: readonly (readonly [K, string, string])[], pick: (k: K) => void) => {
     const g = el("div", "mos-filter");
     const l = el("span", "mos-filter-l", label);
