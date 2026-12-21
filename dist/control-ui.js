@@ -151,6 +151,7 @@ function looksLikeDev(row, key, role) {
     const text = [row.displayName, row.label, row.autoLabel, row.derivedTitle, od.headline, x.activitySummary?.text].map(str).filter(Boolean).join(" · ");
     return DEV_SKILLS.test(text) || DEV_WORDS.test(text);
 }
+const cssEsc = (x) => (typeof window.CSS?.escape === "function" ? window.CSS.escape(x) : x.replace(/["\\]/g, "\\$&"));
 function agentInfo(a) {
     return { id: a.id, name: a.identity?.name || a.name || a.id, emoji: a.identity?.emoji || "" };
 }
@@ -249,9 +250,11 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
     const floor = el("div", "mos-floor");
     const links = sv("svg", { class: "mos-links", "aria-hidden": "true" });
     fwrap.append(floor, links);
+    // Détail de la session sélectionnée : placé sous son pôle dans la vue liste, refermable.
     const aside = el("aside", "mos-detail");
     aside.setAttribute("aria-live", "polite");
-    wrap.append(fwrap, aside);
+    wrap.append(fwrap);
+    let shownSel = null;
     const hotel = mountHotel({ onSelect: (k) => select(k), reducedMotion: () => RM });
     // Vue liste (pôles par étage + détail) à gauche, vue hôtel à droite ; empilées sur un écran étroit.
     const main = el("div", "mos-main");
@@ -263,10 +266,12 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
     // Pleine hauteur : la zone occupe toute la hauteur visible sous l'en-tête ; la vue liste défile dans sa colonne,
     // la vue hôtel remplit la sienne. Écran étroit (colonnes empilées) : hauteur naturelle.
     const narrow = window.matchMedia?.("(max-width: 1100px)");
+    // Conteneur de défilement de la page : premier ancêtre en overflow auto/scroll (qu'il déborde ou non,
+    // pour que le calcul ne bascule pas d'un conteneur à l'autre entre deux passes).
     const scrollParentOf = (n) => {
         for (let p = n.parentElement; p; p = p.parentElement) {
             const oy = getComputedStyle(p).overflowY;
-            if ((oy === "auto" || oy === "scroll" || oy === "overlay") && p.scrollHeight > p.clientHeight + 1)
+            if (oy === "auto" || oy === "scroll" || oy === "overlay")
                 return p;
         }
         return null;
@@ -285,14 +290,34 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         const scrolled = sp ? sp.scrollTop : window.scrollY;
         const offset = main.getBoundingClientRect().top - viewTop + scrolled;
         main.classList.add("mos-fit");
-        main.style.height = `${Math.max(420, Math.floor(viewH - offset - 12))}px`;
+        let h = Math.max(420, Math.floor(viewH - offset));
+        main.style.height = `${h}px`;
+        // Débordement résiduel (marges et paddings du conteneur, éléments sous la zone) : on le retranche,
+        // pour qu'aucune barre de défilement n'apparaisse et que la vue hôtel ne bouge pas.
+        const over = sp ? sp.scrollHeight - sp.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+        if (over > 0)
+            h = Math.max(420, h - over);
+        const v = `${h}px`;
+        main.style.height = v;
+        if (sp && over > 0 && sp.scrollHeight <= sp.clientHeight)
+            sp.scrollTop = 0;
     };
-    const fitObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fitHeight()) : null;
-    fitObs?.observe(container);
-    window.addEventListener("resize", fitHeight);
-    narrow?.addEventListener?.("change", fitHeight);
-    requestAnimationFrame(fitHeight);
-    signal.addEventListener("abort", () => { fitObs?.disconnect(); window.removeEventListener("resize", fitHeight); narrow?.removeEventListener?.("change", fitHeight); }, { once: true });
+    // Recalcul quand la place disponible change (fenêtre, conteneur, barre d'outils qui passe sur deux lignes),
+    // jamais sur la taille de la zone elle-même : pas de boucle.
+    let fitRaf = 0;
+    const queueFit = () => { if (!fitRaf)
+        fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitHeight(); }); };
+    const fitObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(queueFit) : null;
+    window.addEventListener("resize", queueFit);
+    narrow?.addEventListener?.("change", queueFit);
+    requestAnimationFrame(() => {
+        fitHeight();
+        const sp = scrollParentOf(main);
+        fitObs?.observe(sp ?? document.documentElement);
+        fitObs?.observe(top);
+    });
+    signal.addEventListener("abort", () => { fitObs?.disconnect(); if (fitRaf)
+        cancelAnimationFrame(fitRaf); window.removeEventListener("resize", queueFit); narrow?.removeEventListener?.("change", queueFit); }, { once: true });
     root.append(el("h1", null, LABEL), top, main);
     container.append(root);
     syncModes();
@@ -651,8 +676,8 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         const hidden = state.sessions.length - vis.length;
         if (state.loaded && hidden > 0)
             floor.append(el("div", "mos-more", `${hidden} session${hidden > 1 ? "s" : ""} plus ancienne${hidden > 1 ? "s" : ""} masquée${hidden > 1 ? "s" : ""}`));
+        placeDetail();
         drawLinks(list);
-        detail();
         const nowF = Date.now();
         hotel.update({
             agents: state.agents,
@@ -755,14 +780,50 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         const fl = layout.floors[p.floor];
         return `${p.emoji ? p.emoji + " " : ""}${p.name}${p.dev ? " (pôle dev)" : ""} · ${floorName(p.floor)}${fl ? " " + fl.label : ""}`;
     }
+    /** Place le détail juste sous le pôle de la session sélectionnée (pleine largeur de l'étage), ou le retire. */
+    function placeDetail() {
+        const s = state.sel ? byKey(state.sel) : null;
+        const room = s ? floor.querySelector(`.mos-room[data-agent="${cssEsc(roomOf(s))}"]`) : null;
+        if (!s || !room) {
+            aside.remove();
+            shownSel = null;
+            return;
+        }
+        if (aside.previousElementSibling !== room)
+            room.after(aside);
+        detail();
+        if (shownSel !== s.key) {
+            shownSel = s.key;
+            // Amène le détail dans la colonne de la vue liste, sans faire défiler la page (la vue hôtel reste fixe).
+            requestAnimationFrame(() => {
+                if (!aside.isConnected)
+                    return;
+                const box = listCol.getBoundingClientRect(), r = aside.getBoundingClientRect(), rr = room.getBoundingClientRect();
+                if (r.bottom > box.bottom)
+                    listCol.scrollTop += Math.min(r.bottom - box.bottom + 8, rr.top - box.top);
+                else if (rr.top < box.top)
+                    listCol.scrollTop -= box.top - rr.top + 8;
+            });
+        }
+    }
+    function closeDetail() { state.sel = null; render(); }
+    aside.addEventListener("keydown", (e) => { if (e.key === "Escape") {
+        e.stopPropagation();
+        closeDetail();
+    } });
     function detail() {
         const s = state.sel ? byKey(state.sel) : null;
         aside.replaceChildren();
-        if (!s) {
-            aside.append(el("div", "mos-muted", "Clique sur un bureau pour voir le détail de la session."));
+        if (!s)
             return;
-        }
-        aside.append(el("h4", null, s.title));
+        const hd = el("div", "mos-detail-h");
+        const close = el("button", "mos-close", "×");
+        close.type = "button";
+        close.title = "Fermer";
+        close.setAttribute("aria-label", "Fermer le détail de la session");
+        close.addEventListener("click", closeDetail);
+        hd.append(el("h4", null, s.title), close);
+        aside.append(hd);
         const dl = el("dl");
         const rows = [
             ["Agent", s.agentId],

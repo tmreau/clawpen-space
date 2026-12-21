@@ -168,3 +168,11 @@
 .mos-page .mos-main.mos-fit .mos-hotel{flex:1;display:flex;flex-direction:column;min-height:0}
 .mos-page .mos-main.mos-fit .mos-h-bodywrap{flex:1;display:flex;flex-direction:column;min-height:0}
 .mos-page .mos-main.mos-fit svg.mos-h-svg{flex:1;min-height:0;height:100%;max-height:none}
+
+/* Détail de la session sélectionnée : sous son pôle, sur toute la largeur de l'étage, refermable */
+.mos-page .mos-storey-rooms>.mos-detail{grid-column:1/-1;width:auto;margin-top:-4px;border-color:var(--accent);box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.mos-page .mos-detail-h{display:flex;align-items:flex-start;gap:8px}
+.mos-page .mos-detail-h h4{flex:1;min-width:0}
+.mos-page .mos-close{flex:none;width:24px;height:24px;line-height:20px;font-size:18px;text-align:center;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--muted);cursor:pointer;padding:0}
+.mos-page .mos-close:hover{color:var(--text);border-color:var(--border-strong,var(--border))}
+.mos-page .mos-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
