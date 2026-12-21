@@ -42,9 +42,15 @@ type Desk = {
 type AgentInfo = { id: string; name: string; emoji: string };
 /** fa/ta : agents (libellés) ; fr/tr : pôles affichés (ancrage des flèches). */
 type Edge = { id: string; from: string; to: string; fa: string; ta: string; fr: string; tr: string; on: boolean; isNew: boolean };
-/** Clé du pôle dev dans la vue du haut (pas un agent). */
+/** Clé du pôle dev dans la vue du haut quand aucun agent dev n'existe (pas un agent). */
 const DEV_ROOM = "__dev";
-const roomOf = (s: Desk) => (s.dev && s.role !== "cron" ? DEV_ROOM : s.agentId);
+/** Agent propriétaire du pôle dev : id « dev » ou finissant par « -dev » / « _dev » (ex. make-dev). */
+const DEV_AGENT_RE = /(^|[-_])dev$/i;
+let devAgentId: string | null = null;
+/** Pôle de la vue du haut : celui de l'agent dev (ou le pôle dev générique) pour le développement. */
+const devRoom = () => devAgentId ?? DEV_ROOM;
+const isDevRoom = (id: string) => id === devRoom();
+const roomOf = (s: Desk) => (s.dev && s.role !== "cron" ? devRoom() : s.agentId);
 
 const LBL: Record<St, string> = { work: "au travail", wait: "en attente", block: "bloquée", idle: "en pause" };
 const ORD: Record<St, number> = { work: 0, wait: 1, block: 2, idle: 3 };
@@ -149,7 +155,9 @@ function norm(row: ControlUiSession): Desk {
 
 // Skills de développement Make.org et vocabulaire « dev » (titres, libellés, groupes).
 const DEV_SKILLS = /\bmake-(feature|plan-executor|plan-resume|code-analyzer|impact-analysis|commit|worktree-init|changelog|prd-mockup|claude-settings|jira-subtask-resume)\b/i;
-const DEV_WORDS = /(^|[^\p{L}])(features?|feat|dev|devs|développ\p{L}*|develop\p{L}*|code|coder|codage|implémen\p{L}*|implement\p{L}*|refacto\p{L}*|commits?|merge request|MR|pull request|PR|build|déploi\p{L}*|deploy\p{L}*|bugs?|fix|hotfix|correctif|plugins?|apps?|applications?|api|frontend|backend|worktrees?|repos?|dépôts?|git|projets?|projects?|web|webapp|react|vite\p{L}*|tanstack|next\.?js|typescript|pnpm|npm|docker\p{L}*|containers?|conteneurs?|dockerfile|pipeline|e2e|playwright|prototype|poc|spike|scaffold\p{L}*)(?=$|[^\p{L}])/iu;
+// Vocabulaire volontairement étroit : des mots courants (app, api, plugin, projet, web, git, build…) envoyaient
+// au pôle dev des sessions qui n'en relèvent pas. Les indices structurels (dépôt, dossier de code) restent prioritaires.
+const DEV_WORDS = /(^|[^\p{L}])(features?|feat|implémen\p{L}*|implement\p{L}*|refacto\p{L}*|merge request|pull request|MR|PR|hotfix|bugfix|worktrees?)(?=$|[^\p{L}])/iu;
 const DEV_PATH = /\/(worktrees?|repos?|src|projects?|git)(\/|$)/i;
 // Racine des projets de code de Thomas (sensible à la casse pour ne pas attraper ~/.openclaw/workspace).
 const CODE_ROOT = /\/home\/[^/]+\/Workspace(\/|$)/;
@@ -266,7 +274,17 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   syncPeriods();
 
   // ---------- Données ----------
-  const syncAgents = () => { state.agents = host.agents.rows.map(agentInfo); };
+  /** Direction : l'agent par défaut de la Gateway, sinon « main », sinon le premier agent. */
+  const directorOf = () => {
+    const ids = host.agents.rows.map((a) => a.id);
+    const d = host.agents.defaultId;
+    return d && ids.includes(d) ? d : ids.includes("main") ? "main" : ids[0] ?? "main";
+  };
+  const syncAgents = () => {
+    state.agents = host.agents.rows.map(agentInfo);
+    devAgentId = state.agents.find((a) => DEV_AGENT_RE.test(a.id) && a.id !== directorOf())?.id ?? null;
+  };
+  const roles = () => ({ directorId: directorOf(), devAgentId });
   syncAgents();
 
   const ingest = (rows: readonly ControlUiSession[]) => {
@@ -412,10 +430,13 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const vis = visibleSessions();
     const groups = new Map<string, { a: AgentInfo; list: Desk[]; busy: number }>();
     const known = new Map(state.agents.map((a) => [a.id, a]));
-    // Pôles fixes, toujours affichés : la direction (agent par défaut) en premier, puis le pôle dev.
-    const directorId = known.has("main") ? "main" : state.agents[0]?.id ?? "main";
+    // Pôles fixes, toujours affichés : la direction (agent par défaut) en premier, puis le pôle dev
+    // (l'agent dev s'il existe, sinon un pôle générique).
+    const directorId = directorOf();
     groups.set(directorId, { a: known.get(directorId) ?? { id: directorId, name: directorId, emoji: "" }, list: [], busy: 0 });
-    groups.set(DEV_ROOM, { a: { id: DEV_ROOM, name: "Pôle dev", emoji: "</>" }, list: [], busy: 0 });
+    const dr = devRoom();
+    const devA = devAgentId ? known.get(devAgentId) : undefined;
+    groups.set(dr, { a: devA ? { ...devA, emoji: "</> " + (devA.emoji || "") } : { id: DEV_ROOM, name: "Pôle dev", emoji: "</>" }, list: [], busy: 0 });
     // Les autres agents sans session dans la période ne sont affichés qu'en mode « toutes ».
     if (state.period === "all") for (const a of state.agents) if (!groups.has(a.id)) groups.set(a.id, { a, list: [], busy: 0 });
     for (const s of vis) {
@@ -430,8 +451,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       r.busy = r.list.filter((s) => s.s === "work").length;
     }
     // Même couleur de thème que le pôle de l'agent dans la vue hôtel.
-    const colors = agentColors(state.agents, vis);
-    const fixed = (id: string) => (id === directorId ? 0 : id === DEV_ROOM ? 1 : 2);
+    const colors = agentColors(state.agents, vis, roles());
+    const fixed = (id: string) => (id === directorId ? 0 : isDevRoom(id) ? 1 : 2);
     rooms.sort((a, b) => fixed(a.a.id) - fixed(b.a.id) || b.busy - a.busy || b.list.length - a.list.length || a.a.id.localeCompare(b.a.id));
 
     const now = Date.now();
@@ -455,8 +476,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const dockKey = host.dock?.openSessionKey ?? null;
     floor.replaceChildren();
     for (const r of rooms) {
-      const room = el("section", "mos-room" + (r.busy ? " mos-busy" : "") + (r.a.id === DEV_ROOM ? " mos-room-dev" : "") + (r.a.id === directorId ? " mos-room-dir" : ""));
-      const col = r.a.id === DEV_ROOM ? null : colors.get(r.a.id);
+      const room = el("section", "mos-room" + (r.busy ? " mos-busy" : "") + (isDevRoom(r.a.id) ? " mos-room-dev" : "") + (r.a.id === directorId ? " mos-room-dir" : ""));
+      const col = isDevRoom(r.a.id) ? null : colors.get(r.a.id);
       if (col) { room.classList.add("mos-room-agent"); room.style.setProperty("--mos-agent", col); }
       room.dataset.agent = r.a.id; room.setAttribute("role", "listitem"); room.setAttribute("aria-label", `Pôle ${r.a.name}`);
       const pl = el("div", "mos-plaque");
@@ -464,7 +485,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       pl.append(el("span", "mos-ct", `${r.busy} au travail · ${r.list.length} session${r.list.length > 1 ? "s" : ""}`));
       room.append(pl);
       const desks = el("div", "mos-desks");
-      if (!r.list.length) desks.append(el("div", "mos-empty", r.a.id === DEV_ROOM ? "Aucune session de développement sur cette période." : "Bureau vide — aucune session."));
+      if (!r.list.length) desks.append(el("div", "mos-empty", isDevRoom(r.a.id) ? "Aucune session de développement sur cette période." : "Bureau vide — aucune session."));
       for (const s of r.list.slice(0, MAX_DESKS)) {
         const rl = roleOf(s.key, list);
         const d = el("button", `mos-desk mos-st-${s.s}` + (state.sel === s.key ? " mos-sel" : "") + (rl.caller ? " mos-caller" : "") + (rl.callee ? " mos-callee" : "")
@@ -477,7 +498,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
         sc.append(sprite(s.role === "cron" ? "r" : "p", s.role === "main" ? (s.owner ?? s.key) : s.key, s.role === "sub"));
         sc.append(el("div", "mos-mon"), el("div", "mos-tbl"));
         if (s.s === "idle") sc.append(el("span", "mos-cup", "☕"));
-        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s] + (r.a.id === DEV_ROOM ? ` · ${s.agentId}` : "")));
+        d.append(sc, el("div", "mos-plate", s.title), el("span", "mos-tag", LBL[s.s] + (isDevRoom(r.a.id) && s.agentId !== devAgentId ? ` · ${s.agentId}` : "")));
         d.addEventListener("click", () => select(s.key));
         desks.append(d);
       }
@@ -497,6 +518,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const nowF = Date.now();
     hotel.update({
       agents: state.agents,
+      roles: roles(),
       sessions: vis,
       selected: state.sel,
       fresh: new Set([...fresh].filter(([, t]) => t > nowF).map(([k]) => k)),
