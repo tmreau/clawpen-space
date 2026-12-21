@@ -261,7 +261,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
 
   const wrap = el("div", "mos-wrap");
   const fwrap = el("div", "mos-fwrap");
-  const floor = el("div", "mos-floor"); floor.setAttribute("role", "list");
+  const floor = el("div", "mos-floor");
   const links = sv("svg", { class: "mos-links", "aria-hidden": "true" });
   fwrap.append(floor, links);
   const aside = el("aside", "mos-detail"); aside.setAttribute("aria-live", "polite");
@@ -501,7 +501,33 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const list = edges(vis);
     const dockKey = host.dock?.openSessionKey ?? null;
     floor.replaceChildren();
-    for (const r of rooms) {
+    // Groupement par étage : RDC (direction), +1 (open space), +2… (familles), dans l'ordre de l'immeuble.
+    const floorOfRoom = (id: string) => {
+      if (id === directorId) return 0;
+      const p = layout.poles.find((q) => layout.roomOf(q) === id);
+      return p ? p.floor : Number.MAX_SAFE_INTEGER;
+    };
+    const storeys = new Map<number, HTMLElement>();
+    const storeyOf = (n: number) => {
+      let box = storeys.get(n);
+      if (box) return box;
+      const fl = layout.floors[n];
+      const sec = el("section", "mos-storey");
+      const rs = rooms.filter((x) => floorOfRoom(x.a.id) === n);
+      const busy = rs.reduce((a, x) => a + x.busy, 0), count = rs.reduce((a, x) => a + x.list.length, 0);
+      const head = el("h3", "mos-storey-h");
+      head.append(el("b", "mos-storey-n", fl ? floorName(n) : "—"), document.createTextNode(fl ? `${fl.emoji ? fl.emoji + " " : ""}${fl.label}` : "Autres"),
+        el("span", "mos-storey-ct", `${busy} au travail · ${count} session${count > 1 ? "s" : ""}`));
+      box = el("div", "mos-storey-rooms");
+      box.setAttribute("role", "list");
+      sec.append(head, box);
+      sec.setAttribute("aria-label", fl ? `Étage ${floorName(n)} — ${fl.label}` : "Autres pôles");
+      storeys.set(n, box);
+      return box;
+    };
+    const byFloor = [...rooms].sort((a, b) => floorOfRoom(a.a.id) - floorOfRoom(b.a.id));
+    for (const n of [...new Set(byFloor.map((x) => floorOfRoom(x.a.id)))]) floor.append(storeyOf(n).parentElement!);
+    for (const r of byFloor) {
       const room = el("section", "mos-room" + (r.busy ? " mos-busy" : "") + (isDevRoom(r.a.id) ? " mos-room-dev" : "") + (r.a.id === directorId ? " mos-room-dir" : ""));
       const col = isDevRoom(r.a.id) ? null : colors.get(r.a.id);
       if (col) { room.classList.add("mos-room-agent"); room.style.setProperty("--mos-agent", col); }
@@ -530,7 +556,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       }
       if (r.list.length > MAX_DESKS) desks.append(el("div", "mos-more", `+${r.list.length - MAX_DESKS} autres`));
       room.append(desks);
-      floor.append(room);
+      storeyOf(floorOfRoom(r.a.id)).append(room);
     }
     if (state.loaded && !rooms.length) {
       floor.append(el("div", "mos-empty", state.sessions.length || state.agents.length
@@ -728,7 +754,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
 export default defineControlUiPlugin({
   id: PLUGIN_ID,
   activate(host) {
-    host.ui.registerNavigation({ id: PAGE_ID, label: "Open space", page: { id: PAGE_ID }, icon: "users" });
+    // Pas d'icône intégrée : la barre latérale utilise assets/navigation-icon.svg (un immeuble), déclaré dans le manifeste.
+    host.ui.registerNavigation({ id: PAGE_ID, label: "Open space", page: { id: PAGE_ID } });
     host.ui.registerPage({
       id: PAGE_ID,
       label: "Open space",

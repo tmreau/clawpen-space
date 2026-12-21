@@ -2,7 +2,7 @@
   "id": "clawpen-space",
   "name": "Open space",
   "description": "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -81,9 +81,10 @@
     "onStartup": true
   },
   "controlUi": {
-    "entry": "dist/control-ui/4ca577f8fc0ea29820a949395ec16d0595e4c820f9d7b8d93b0c5e68e57fa00d/index.js",
+    "navigationIcon": "assets/navigation-icon.svg",
+    "entry": "dist/control-ui/33532b6fed0682701953384c7567168e0833607d8999bd1add8d3b6b649d6934/index.js",
     "styles": [
-      "dist/control-ui/4ca577f8fc0ea29820a949395ec16d0595e4c820f9d7b8d93b0c5e68e57fa00d/index.css"
+      "dist/control-ui/33532b6fed0682701953384c7567168e0833607d8999bd1add8d3b6b649d6934/index.css"
     ]
   },
   "contracts": {
