@@ -4,9 +4,9 @@ import { createFeatureClient } from "openclaw/plugin-sdk/feature-contract";
 import { mountHotel } from "./hotel.js";
 import { computeLayout, floorName } from "./layout.js";
 import { DEFAULT_CONFIG, normalizeConfig } from "./config-schema.js";
-const PLUGIN_ID = "clawpen-space";
-const PAGE_ID = "open-space";
-const LABEL = "Open Space";
+const PLUGIN_ID = "clawpp";
+const PAGE_ID = "open-plan";
+const LABEL = "Open plan";
 const MAX_DESKS = 9;
 const FALLBACK_REFRESH_MS = 12_000;
 const CONFIG_REFRESH_MS = 60_000;
@@ -155,7 +155,7 @@ const cssEsc = (x) => (typeof window.CSS?.escape === "function" ? window.CSS.esc
 function agentInfo(a) {
     return { id: a.id, name: a.identity?.name || a.name || a.id, emoji: a.identity?.emoji || "" };
 }
-function mountOpenSpace(container, host, signal, initiallyPresented) {
+function mountOpenPlan(container, host, signal, initiallyPresented) {
     const uid = `mos${Math.random().toString(36).slice(2, 8)}`;
     const reduceMq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     let RM = !!reduceMq?.matches;
@@ -533,7 +533,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         const groups = new Map();
         const known = new Map(state.agents.map((a) => [a.id, a]));
         // Pôles fixes, toujours affichés : la direction (agent par défaut) en premier, puis les pôles dev
-        // de chaque groupe (open space, familles), dans l'ordre des étages.
+        // de chaque groupe (open plan, familles), dans l'ordre des étages.
         relayout(vis);
         const directorId = layout.directorId;
         const title = corpTitle(cfg.title, host) ?? `${known.get(directorId)?.name ?? directorId} Corp`;
@@ -935,7 +935,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
 }
 // Icône de barre latérale « sélectionnée » : variante pleine de l'immeuble, comme les icônes intégrées.
 // L'hôte rend le SVG de navigation (assets/navigation-icon.svg) en masque CSS ; on remplace ce masque quand
-// l'entrée « Open Space » est active. Règle injectée depuis le code : le build refuse une image data: dans le CSS.
+// l'entrée « Open plan » est active. Règle injectée depuis le code : le build refuse une image data: dans le CSS.
 // Sans effet si l'hôte change sa structure (l'icône normale reste affichée).
 const SELECTED_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="'
     + "M4 1h10a2 2 0 0 1 2 2v4h4a2 2 0 0 1 2 2v12h1a1 1 0 0 1 0 2H1a1 1 0 0 1 0-2h1V3a2 2 0 0 1 2-2Z"
@@ -1003,7 +1003,7 @@ export default defineControlUiPlugin({
             id: PAGE_ID,
             label: LABEL,
             mount(container, context) {
-                const view = mountOpenSpace(container, context.host, context.signal, context.presented);
+                const view = mountOpenPlan(container, context.host, context.signal, context.presented);
                 if (!context.presented)
                     view.setPresented(false);
                 const onAbort = () => view.dispose();
