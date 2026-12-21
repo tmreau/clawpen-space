@@ -267,7 +267,14 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   const aside = el("aside", "mos-detail"); aside.setAttribute("aria-live", "polite");
   wrap.append(fwrap, aside);
   const hotel = mountHotel({ onSelect: (k) => select(k), reducedMotion: () => RM });
-  root.append(el("h1", null, "Open space"), top, wrap, hotel.el);
+  // Vue liste (pôles par étage + détail) à gauche, vue hôtel à droite ; empilées sur un écran étroit.
+  const main = el("div", "mos-main");
+  const listCol = el("div", "mos-col-list");
+  listCol.append(wrap);
+  const hotelCol = el("div", "mos-col-hotel");
+  hotelCol.append(hotel.el);
+  main.append(listCol, hotelCol);
+  root.append(el("h1", null, "Open space"), top, main);
   container.append(root);
   syncModes();
   syncPeriods();
@@ -501,7 +508,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     const list = edges(vis);
     const dockKey = host.dock?.openSessionKey ?? null;
     floor.replaceChildren();
-    // Groupement par étage : RDC (direction), +1 (open space), +2… (familles), dans l'ordre de l'immeuble.
+    // Groupement par étage, comme un immeuble : le plus haut étage en premier, le RDC (direction) en bas.
     const floorOfRoom = (id: string) => {
       if (id === directorId) return 0;
       const p = layout.poles.find((q) => layout.roomOf(q) === id);
@@ -525,7 +532,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
       storeys.set(n, box);
       return box;
     };
-    const byFloor = [...rooms].sort((a, b) => floorOfRoom(a.a.id) - floorOfRoom(b.a.id));
+    const byFloor = [...rooms].sort((a, b) => floorOfRoom(b.a.id) - floorOfRoom(a.a.id));
     for (const n of [...new Set(byFloor.map((x) => floorOfRoom(x.a.id)))]) floor.append(storeyOf(n).parentElement!);
     for (const r of byFloor) {
       const room = el("section", "mos-room" + (r.busy ? " mos-busy" : "") + (isDevRoom(r.a.id) ? " mos-room-dev" : "") + (r.a.id === directorId ? " mos-room-dir" : ""));
@@ -751,9 +758,29 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   };
 }
 
+// Icône de barre latérale « sélectionnée » : variante pleine de l'immeuble, comme les icônes intégrées.
+// L'hôte rend le SVG de navigation (assets/navigation-icon.svg) en masque CSS ; on remplace ce masque quand
+// l'entrée « Open space » est active. Règle injectée depuis le code : le build refuse une image data: dans le CSS.
+// Sans effet si l'hôte change sa structure (l'icône normale reste affichée).
+const SELECTED_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="'
+  + "M4 1h10a2 2 0 0 1 2 2v4h4a2 2 0 0 1 2 2v12h1a1 1 0 0 1 0 2H1a1 1 0 0 1 0-2h1V3a2 2 0 0 1 2-2Z"
+  + "M5.5 5h3v2h-3zM9.5 5h3v2h-3zM5.5 9h3v2h-3zM9.5 9h3v2h-3zM5.5 13h3v2h-3zM9.5 13h3v2h-3z"
+  + "M7.5 21v-3.5h3V21zM17.5 11h2v2h-2zM17.5 15h2v2h-2z\"/></svg>";
+function installSelectedNavIcon(label: string): () => void {
+  const id = `${PLUGIN_ID}-nav-selected`;
+  document.getElementById(id)?.remove();
+  const url = `url("data:image/svg+xml,${encodeURIComponent(SELECTED_ICON)}")`;
+  const style = document.createElement("style");
+  style.id = id;
+  style.textContent = `:is(.nav-item--active,.nav-item.active)[aria-label="${label}"] .css-icon{-webkit-mask-image:${url}!important;mask-image:${url}!important}`;
+  document.head.append(style);
+  return () => style.remove();
+}
+
 export default defineControlUiPlugin({
   id: PLUGIN_ID,
   activate(host) {
+    installSelectedNavIcon("Open space");
     // Pas d'icône intégrée : la barre latérale utilise assets/navigation-icon.svg (un immeuble), déclaré dans le manifeste.
     host.ui.registerNavigation({ id: PAGE_ID, label: "Open space", page: { id: PAGE_ID } });
     host.ui.registerPage({
