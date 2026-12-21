@@ -98,7 +98,7 @@ export function computeLayout(
     devAgent.set(g, list.find((id) => id.toLowerCase() === exact) ?? list.find((id) => DEV_ID.test(id)) ?? null);
   }
 
-  const floors: FloorInfo[] = [{ n: 0, group: LOBBY, label: "Direction & détente", emoji: "", lobby: true, devSlot: false, slots: 0 }];
+  const floors: FloorInfo[] = [{ n: 0, group: LOBBY, label: "Direction & Détente", emoji: "", lobby: true, devSlot: false, slots: 0 }];
   const poles: PoleInfo[] = [];
   const poleOfAgent = new Map<string, PoleInfo>();
   const colorOfAgent = new Map<string, string>();

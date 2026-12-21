@@ -45,7 +45,7 @@ export function computeLayout(agents, sessions, directorHint, config = DEFAULT_C
         const exact = fam ? `${fam.prefix}dev` : "dev";
         devAgent.set(g, list.find((id) => id.toLowerCase() === exact) ?? list.find((id) => DEV_ID.test(id)) ?? null);
     }
-    const floors = [{ n: 0, group: LOBBY, label: "Direction & détente", emoji: "", lobby: true, devSlot: false, slots: 0 }];
+    const floors = [{ n: 0, group: LOBBY, label: "Direction & Détente", emoji: "", lobby: true, devSlot: false, slots: 0 }];
     const poles = [];
     const poleOfAgent = new Map();
     const colorOfAgent = new Map();
