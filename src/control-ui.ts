@@ -510,7 +510,7 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     // de chaque groupe (open space, familles), dans l'ordre des étages.
     relayout(vis);
     const directorId = layout.directorId;
-    const title = cfg.title || `${known.get(directorId)?.name ?? directorId} Corp`;
+    const title = corpTitle(cfg.title, host) ?? `${known.get(directorId)?.name ?? directorId} Corp`;
     if (h1.textContent !== title) h1.textContent = title;
     groups.set(directorId, { a: known.get(directorId) ?? { id: directorId, name: directorId, emoji: "" }, list: [], busy: 0 });
     const poleOrder = new Map<string, number>();
@@ -857,12 +857,46 @@ function installSelectedNavIcon(label: string): () => void {
   return () => style.remove();
 }
 
+/** Titre de l'immeuble : config.title, sinon « <nom de l'agent par défaut> Corp » (page et barre latérale). */
+function corpTitle(cfgTitle: string, host: ControlUiHost): string | null {
+  if (cfgTitle) return cfgTitle;
+  const rows = host.agents.rows;
+  if (!rows.length) return null;
+  const d = host.agents.defaultId;
+  const a = rows.find((r) => r.id === d) ?? rows.find((r) => r.id === "main") ?? rows[0]!;
+  return `${agentInfo(a).name} Corp`;
+}
+
 export default defineControlUiPlugin({
   id: PLUGIN_ID,
   activate(host) {
-    installSelectedNavIcon(LABEL);
+    // Entrée de barre latérale nommée comme la page (« Whisky Corp »). Le nom dépend des agents et de la config,
+    // connus après le démarrage : l'entrée est réenregistrée (même id, donc même place) quand il change.
     // Pas d'icône intégrée : la barre latérale utilise assets/navigation-icon.svg (un immeuble), déclaré dans le manifeste.
-    host.ui.registerNavigation({ id: PAGE_ID, label: LABEL, page: { id: PAGE_ID } });
+    let navLabel = "";
+    let disposeNav: (() => void) | null = null;
+    let disposeIcon: () => void = () => {};
+    let cfgTitle = "";
+    const syncNav = () => {
+      if (host.signal.aborted) return;
+      const label = corpTitle(cfgTitle, host) ?? navLabel ?? LABEL;
+      if (label === navLabel && disposeNav) return;
+      navLabel = label || LABEL;
+      disposeNav?.();
+      disposeNav = host.ui.registerNavigation({ id: PAGE_ID, label: navLabel, page: { id: PAGE_ID } });
+      disposeIcon();
+      disposeIcon = installSelectedNavIcon(navLabel);
+    };
+    syncNav();
+    const unsub = host.subscribe(syncNav);
+    const client = createFeatureClient<typeof contract>({ pluginId: PLUGIN_ID, operations: { layout: { kind: "query" } } }, host);
+    const loadTitle = async () => {
+      try { cfgTitle = normalizeConfig(await client.invoke("layout", {})).title; syncNav(); } catch { /* config indisponible : titre par défaut */ }
+    };
+    void loadTitle();
+    void host.agents.refresh().then(syncNav, () => {});
+    const timer = setInterval(() => { if (!document.hidden) void loadTitle(); }, CONFIG_REFRESH_MS);
+    host.signal.addEventListener("abort", () => { clearInterval(timer); unsub(); disposeIcon(); }, { once: true });
     host.ui.registerPage({
       id: PAGE_ID,
       label: LABEL,

@@ -28,7 +28,7 @@ Dans la config OpenClaw, sous `plugins.entries.clawpen-space.config` (prise en c
 
 ```json5
 {
-  title: "Whisky Corp",          // titre de la page ; par défaut « <nom de l'agent par défaut> Corp »
+  title: "Whisky Corp",          // titre de la page et de l'entrée de barre latérale ; par défaut « <nom de l'agent par défaut> Corp »
   polesPerFloor: 6,              // pôles par étage, pôle dev compris (1 à 6) ; la direction a toujours un seul pôle
   openSpaceLabel: "Open Space",  // nom de l'étage +1
   families: [
