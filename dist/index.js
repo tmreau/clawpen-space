@@ -4299,6 +4299,11 @@ var CONFIG_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
+    title: {
+      type: "string",
+      maxLength: 60,
+      description: "Titre de la page. Par d\xE9faut : le nom de l'agent par d\xE9faut suivi de \xAB Corp \xBB (ex. \xAB Whisky Corp \xBB)."
+    },
     polesPerFloor: {
       ...poles,
       default: MAX_POLES_PER_FLOOR,
@@ -4337,7 +4342,7 @@ var CONFIG_JSON_SCHEMA = {
     }
   }
 };
-var DEFAULT_CONFIG = { polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
+var DEFAULT_CONFIG = { title: "", polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
 var int = (v, d) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_POLES_PER_FLOOR ? v : d;
 var text = (v, d, max = 40) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : d;
 function normalizeConfig(raw) {
@@ -4361,7 +4366,7 @@ function normalizeConfig(raw) {
       polesPerFloor: int(o.polesPerFloor, polesPerFloor)
     });
   }
-  return { polesPerFloor, openSpaceLabel: text(r.openSpaceLabel, DEFAULT_CONFIG.openSpaceLabel), families };
+  return { title: typeof r.title === "string" ? r.title.trim().slice(0, 60) : "", polesPerFloor, openSpaceLabel: text(r.openSpaceLabel, DEFAULT_CONFIG.openSpaceLabel), families };
 }
 
 // src/index.ts
@@ -4371,9 +4376,10 @@ var contract = defineFeatureContract({
   operations: {
     layout: {
       kind: "query",
-      description: "Configuration de l'immeuble Open Space : p\xF4les par \xE9tage et familles d'agents.",
+      description: "Configuration de l'immeuble Open Space : titre, p\xF4les par \xE9tage et familles d'agents.",
       input: typebox_exports.Object({}, { additionalProperties: false }),
       output: typebox_exports.Object({
+        title: typebox_exports.String({ maxLength: 60 }),
         polesPerFloor: Poles,
         openSpaceLabel: typebox_exports.String({ maxLength: 40 }),
         families: typebox_exports.Array(typebox_exports.Object({

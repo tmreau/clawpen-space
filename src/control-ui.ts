@@ -178,6 +178,8 @@ function looksLikeDev(row: ControlUiSession, key: string, role: Role): boolean {
   return DEV_SKILLS.test(text) || DEV_WORDS.test(text);
 }
 
+const cssEsc = (x: string) => (typeof window.CSS?.escape === "function" ? window.CSS.escape(x) : x.replace(/["\\]/g, "\\$&"));
+
 function agentInfo(a: ControlUiAgent): AgentInfo {
   return { id: a.id, name: a.identity?.name || a.name || a.id, emoji: a.identity?.emoji || "" };
 }
@@ -265,8 +267,10 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   const floor = el("div", "mos-floor");
   const links = sv("svg", { class: "mos-links", "aria-hidden": "true" });
   fwrap.append(floor, links);
+  // Détail de la session sélectionnée : placé sous son pôle dans la vue liste, refermable.
   const aside = el("aside", "mos-detail"); aside.setAttribute("aria-live", "polite");
-  wrap.append(fwrap, aside);
+  wrap.append(fwrap);
+  let shownSel: string | null = null;
   const hotel = mountHotel({ onSelect: (k) => select(k), reducedMotion: () => RM });
   // Vue liste (pôles par étage + détail) à gauche, vue hôtel à droite ; empilées sur un écran étroit.
   const main = el("div", "mos-main");
@@ -275,7 +279,54 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   const hotelCol = el("div", "mos-col-hotel");
   hotelCol.append(hotel.el);
   main.append(listCol, hotelCol);
-  root.append(el("h1", null, LABEL), top, main);
+  // Pleine hauteur : la zone occupe toute la hauteur visible sous l'en-tête ; la vue liste défile dans sa colonne,
+  // la vue hôtel remplit la sienne. Écran étroit (colonnes empilées) : hauteur naturelle.
+  const narrow = window.matchMedia?.("(max-width: 1100px)");
+  // Conteneur de défilement de la page : premier ancêtre en overflow auto/scroll (qu'il déborde ou non,
+  // pour que le calcul ne bascule pas d'un conteneur à l'autre entre deux passes).
+  const scrollParentOf = (n: HTMLElement): HTMLElement | null => {
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY;
+      if (oy === "auto" || oy === "scroll" || oy === "overlay") return p;
+    }
+    return null;
+  };
+  const fitHeight = () => {
+    if (signal.aborted) return;
+    if (narrow?.matches || !main.isConnected) { main.classList.remove("mos-fit"); main.style.height = ""; return; }
+    const sp = scrollParentOf(main);
+    const viewTop = sp ? sp.getBoundingClientRect().top : 0;
+    const viewH = sp ? sp.clientHeight : window.innerHeight;
+    const scrolled = sp ? sp.scrollTop : window.scrollY;
+    const offset = main.getBoundingClientRect().top - viewTop + scrolled;
+    main.classList.add("mos-fit");
+    let h = Math.max(420, Math.floor(viewH - offset));
+    main.style.height = `${h}px`;
+    // Débordement résiduel (marges et paddings du conteneur, éléments sous la zone) : on le retranche,
+    // pour qu'aucune barre de défilement n'apparaisse et que la vue hôtel ne bouge pas.
+    const over = sp ? sp.scrollHeight - sp.clientHeight : document.documentElement.scrollHeight - window.innerHeight;
+    if (over > 0) h = Math.max(420, h - over);
+    const v = `${h}px`;
+    main.style.height = v;
+    if (sp && over > 0 && sp.scrollHeight <= sp.clientHeight) sp.scrollTop = 0;
+  };
+  // Recalcul quand la place disponible change (fenêtre, conteneur, barre d'outils qui passe sur deux lignes),
+  // jamais sur la taille de la zone elle-même : pas de boucle.
+  let fitRaf = 0;
+  const queueFit = () => { if (!fitRaf) fitRaf = requestAnimationFrame(() => { fitRaf = 0; fitHeight(); }); };
+  const fitObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(queueFit) : null;
+  window.addEventListener("resize", queueFit);
+  narrow?.addEventListener?.("change", queueFit);
+  requestAnimationFrame(() => {
+    fitHeight();
+    const sp = scrollParentOf(main);
+    fitObs?.observe(sp ?? document.documentElement);
+    fitObs?.observe(top);
+  });
+  signal.addEventListener("abort", () => { fitObs?.disconnect(); if (fitRaf) cancelAnimationFrame(fitRaf); window.removeEventListener("resize", queueFit); narrow?.removeEventListener?.("change", queueFit); }, { once: true });
+  // Titre : configurable (config.title), sinon « <nom de l'agent par défaut> Corp ».
+  const h1 = el("h1", null, LABEL);
+  root.append(h1, top, main);
   container.append(root);
   syncModes();
   syncPeriods();
@@ -459,6 +510,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     // de chaque groupe (open space, familles), dans l'ordre des étages.
     relayout(vis);
     const directorId = layout.directorId;
+    const title = corpTitle(cfg.title, host) ?? `${known.get(directorId)?.name ?? directorId} Corp`;
+    if (h1.textContent !== title) h1.textContent = title;
     groups.set(directorId, { a: known.get(directorId) ?? { id: directorId, name: directorId, emoji: "" }, list: [], busy: 0 });
     const poleOrder = new Map<string, number>();
     layout.poles.forEach((p, i) => poleOrder.set(layout.roomOf(p), i));
@@ -573,8 +626,8 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     }
     const hidden = state.sessions.length - vis.length;
     if (state.loaded && hidden > 0) floor.append(el("div", "mos-more", `${hidden} session${hidden > 1 ? "s" : ""} plus ancienne${hidden > 1 ? "s" : ""} masquée${hidden > 1 ? "s" : ""}`));
+    placeDetail();
     drawLinks(list);
-    detail();
     const nowF = Date.now();
     hotel.update({
       agents: state.agents,
@@ -669,11 +722,37 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
     return `${p.emoji ? p.emoji + " " : ""}${p.name}${p.dev ? " (pôle dev)" : ""} · ${floorName(p.floor)}${fl ? " " + fl.label : ""}`;
   }
 
+  /** Place le détail juste sous le pôle de la session sélectionnée (pleine largeur de l'étage), ou le retire. */
+  function placeDetail() {
+    const s = state.sel ? byKey(state.sel) : null;
+    const room = s ? floor.querySelector<HTMLElement>(`.mos-room[data-agent="${cssEsc(roomOf(s))}"]`) : null;
+    if (!s || !room) { aside.remove(); shownSel = null; return; }
+    if (aside.previousElementSibling !== room) room.after(aside);
+    detail();
+    if (shownSel !== s.key) {
+      shownSel = s.key;
+      // Amène le détail dans la colonne de la vue liste, sans faire défiler la page (la vue hôtel reste fixe).
+      requestAnimationFrame(() => {
+        if (!aside.isConnected) return;
+        const box = listCol.getBoundingClientRect(), r = aside.getBoundingClientRect(), rr = room.getBoundingClientRect();
+        if (r.bottom > box.bottom) listCol.scrollTop += Math.min(r.bottom - box.bottom + 8, rr.top - box.top);
+        else if (rr.top < box.top) listCol.scrollTop -= box.top - rr.top + 8;
+      });
+    }
+  }
+  function closeDetail() { state.sel = null; render(); }
+  aside.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); closeDetail(); } });
+
   function detail() {
     const s = state.sel ? byKey(state.sel) : null;
     aside.replaceChildren();
-    if (!s) { aside.append(el("div", "mos-muted", "Clique sur un bureau pour voir le détail de la session.")); return; }
-    aside.append(el("h4", null, s.title));
+    if (!s) return;
+    const hd = el("div", "mos-detail-h");
+    const close = el("button", "mos-close", "×");
+    close.type = "button"; close.title = "Fermer"; close.setAttribute("aria-label", "Fermer le détail de la session");
+    close.addEventListener("click", closeDetail);
+    hd.append(el("h4", null, s.title), close);
+    aside.append(hd);
     const dl = el("dl");
     const rows: [string, string][] = [
       ["Agent", s.agentId],
@@ -778,12 +857,46 @@ function installSelectedNavIcon(label: string): () => void {
   return () => style.remove();
 }
 
+/** Titre de l'immeuble : config.title, sinon « <nom de l'agent par défaut> Corp » (page et barre latérale). */
+function corpTitle(cfgTitle: string, host: ControlUiHost): string | null {
+  if (cfgTitle) return cfgTitle;
+  const rows = host.agents.rows;
+  if (!rows.length) return null;
+  const d = host.agents.defaultId;
+  const a = rows.find((r) => r.id === d) ?? rows.find((r) => r.id === "main") ?? rows[0]!;
+  return `${agentInfo(a).name} Corp`;
+}
+
 export default defineControlUiPlugin({
   id: PLUGIN_ID,
   activate(host) {
-    installSelectedNavIcon(LABEL);
+    // Entrée de barre latérale nommée comme la page (« Whisky Corp »). Le nom dépend des agents et de la config,
+    // connus après le démarrage : l'entrée est réenregistrée (même id, donc même place) quand il change.
     // Pas d'icône intégrée : la barre latérale utilise assets/navigation-icon.svg (un immeuble), déclaré dans le manifeste.
-    host.ui.registerNavigation({ id: PAGE_ID, label: LABEL, page: { id: PAGE_ID } });
+    let navLabel = "";
+    let disposeNav: (() => void) | null = null;
+    let disposeIcon: () => void = () => {};
+    let cfgTitle = "";
+    const syncNav = () => {
+      if (host.signal.aborted) return;
+      const label = corpTitle(cfgTitle, host) ?? navLabel ?? LABEL;
+      if (label === navLabel && disposeNav) return;
+      navLabel = label || LABEL;
+      disposeNav?.();
+      disposeNav = host.ui.registerNavigation({ id: PAGE_ID, label: navLabel, page: { id: PAGE_ID } });
+      disposeIcon();
+      disposeIcon = installSelectedNavIcon(navLabel);
+    };
+    syncNav();
+    const unsub = host.subscribe(syncNav);
+    const client = createFeatureClient<typeof contract>({ pluginId: PLUGIN_ID, operations: { layout: { kind: "query" } } }, host);
+    const loadTitle = async () => {
+      try { cfgTitle = normalizeConfig(await client.invoke("layout", {})).title; syncNav(); } catch { /* config indisponible : titre par défaut */ }
+    };
+    void loadTitle();
+    void host.agents.refresh().then(syncNav, () => {});
+    const timer = setInterval(() => { if (!document.hidden) void loadTitle(); }, CONFIG_REFRESH_MS);
+    host.signal.addEventListener("abort", () => { clearInterval(timer); unsub(); disposeIcon(); }, { once: true });
     host.ui.registerPage({
       id: PAGE_ID,
       label: LABEL,

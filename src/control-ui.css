@@ -97,14 +97,8 @@
 }
 /* ---------- Vue hôtel ---------- */
 .mos-page .mos-hotel{border:1px solid var(--border);border-radius:var(--radius,8px);overflow:hidden;background:var(--card)}
-.mos-page .mos-h-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 12px;background:var(--elevated,var(--card));border-bottom:1px solid var(--border)}
-.mos-page .mos-h-hidden .mos-h-head{border-bottom:0}
-.mos-page .mos-h-head h2{font-size:1.05em;margin:0;color:var(--text-strong,var(--text))}
-.mos-page .mos-h-info{font-size:11.5px;color:var(--muted);flex:1}
-.mos-page .mos-h-toggle{font-size:12px;padding:3px 10px;border-radius:6px;border:1px solid var(--border-strong,var(--border));background:var(--card);color:var(--text);cursor:pointer}
-.mos-page .mos-h-toggle:focus-visible{outline:2px solid var(--accent)}
 .mos-page .mos-h-bodywrap{background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--accent) 6%,var(--card)) 0%,var(--card) 70%)}
-.mos-page svg.mos-h-svg{display:block;width:100%;height:auto;max-height:680px}
+.mos-page svg.mos-h-svg{display:block;width:100%;height:auto;max-height:70vh}
 .mos-page .mos-h-legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:6px 12px;font-size:11.5px;color:var(--text);border-top:1px solid var(--border)}
 .mos-page .mos-h-legend:empty{display:none}
 .mos-page .mos-h-lg{display:inline-flex;align-items:center;gap:5px}
@@ -166,3 +160,19 @@
 .mos-page .mos-main .mos-detail{flex:0 0 auto;width:100%}
 @media (max-width:1100px){.mos-page .mos-main{grid-template-columns:1fr}.mos-page .mos-col-hotel{position:static}}
 
+
+/* Pleine hauteur (écran large) : la page n'a plus à défiler ; la vue liste défile dans sa colonne, la vue hôtel remplit la sienne */
+.mos-page .mos-main.mos-fit{align-items:stretch;grid-template-rows:100%}
+.mos-page .mos-main.mos-fit>.mos-col-list{overflow:auto;min-height:0;padding-right:2px}
+.mos-page .mos-main.mos-fit>.mos-col-hotel{position:static;min-height:0;display:flex}
+.mos-page .mos-main.mos-fit .mos-hotel{flex:1;display:flex;flex-direction:column;min-height:0}
+.mos-page .mos-main.mos-fit .mos-h-bodywrap{flex:1;display:flex;flex-direction:column;min-height:0}
+.mos-page .mos-main.mos-fit svg.mos-h-svg{flex:1;min-height:0;height:100%;max-height:none}
+
+/* Détail de la session sélectionnée : sous son pôle, sur toute la largeur de l'étage, refermable */
+.mos-page .mos-storey-rooms>.mos-detail{grid-column:1/-1;width:auto;margin-top:-4px;border-color:var(--accent);box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.mos-page .mos-detail-h{display:flex;align-items:flex-start;gap:8px}
+.mos-page .mos-detail-h h4{flex:1;min-width:0}
+.mos-page .mos-close{flex:none;width:24px;height:24px;line-height:20px;font-size:18px;text-align:center;border-radius:6px;border:1px solid var(--border);background:var(--card);color:var(--muted);cursor:pointer;padding:0}
+.mos-page .mos-close:hover{color:var(--text);border-color:var(--border-strong,var(--border))}
+.mos-page .mos-close:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
