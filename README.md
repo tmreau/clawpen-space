@@ -14,7 +14,7 @@ take the lift, and wander off to the break room — live, right inside the Contr
 ![OpenClaw](https://img.shields.io/badge/OpenClaw-%E2%89%A5%202026.11.10-e3b341)
 ![Type](https://img.shields.io/badge/plugin-feature%20%2B%20Control%20UI-3d7bfd)
 ![Agent tools](https://img.shields.io/badge/agent%20tools-none-22c55e)
-![Version](https://img.shields.io/badge/version-0.4.1-9b51e0)
+![Version](https://img.shields.io/badge/version-0.4.2-9b51e0)
 
 </div>
 
