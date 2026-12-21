@@ -6,6 +6,7 @@ import { computeLayout, floorName } from "./layout.js";
 import { DEFAULT_CONFIG, normalizeConfig } from "./config-schema.js";
 const PLUGIN_ID = "clawpen-space";
 const PAGE_ID = "open-space";
+const LABEL = "Open Space";
 const MAX_DESKS = 9;
 const FALLBACK_REFRESH_MS = 12_000;
 const CONFIG_REFRESH_MS = 60_000;
@@ -259,7 +260,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
     const hotelCol = el("div", "mos-col-hotel");
     hotelCol.append(hotel.el);
     main.append(listCol, hotelCol);
-    root.append(el("h1", null, "Open space"), top, main);
+    root.append(el("h1", null, LABEL), top, main);
     container.append(root);
     syncModes();
     syncPeriods();
@@ -835,7 +836,7 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
 }
 // Icône de barre latérale « sélectionnée » : variante pleine de l'immeuble, comme les icônes intégrées.
 // L'hôte rend le SVG de navigation (assets/navigation-icon.svg) en masque CSS ; on remplace ce masque quand
-// l'entrée « Open space » est active. Règle injectée depuis le code : le build refuse une image data: dans le CSS.
+// l'entrée « Open Space » est active. Règle injectée depuis le code : le build refuse une image data: dans le CSS.
 // Sans effet si l'hôte change sa structure (l'icône normale reste affichée).
 const SELECTED_ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="'
     + "M4 1h10a2 2 0 0 1 2 2v4h4a2 2 0 0 1 2 2v12h1a1 1 0 0 1 0 2H1a1 1 0 0 1 0-2h1V3a2 2 0 0 1 2-2Z"
@@ -847,19 +848,19 @@ function installSelectedNavIcon(label) {
     const url = `url("data:image/svg+xml,${encodeURIComponent(SELECTED_ICON)}")`;
     const style = document.createElement("style");
     style.id = id;
-    style.textContent = `:is(.nav-item--active,.nav-item.active)[aria-label="${label}"] .css-icon{-webkit-mask-image:${url}!important;mask-image:${url}!important}`;
+    style.textContent = `:is(.nav-item--active,.nav-item.active)[aria-label="${label}"] .session-css-icon{-webkit-mask-image:${url}!important;mask-image:${url}!important}`;
     document.head.append(style);
     return () => style.remove();
 }
 export default defineControlUiPlugin({
     id: PLUGIN_ID,
     activate(host) {
-        installSelectedNavIcon("Open space");
+        installSelectedNavIcon(LABEL);
         // Pas d'icône intégrée : la barre latérale utilise assets/navigation-icon.svg (un immeuble), déclaré dans le manifeste.
-        host.ui.registerNavigation({ id: PAGE_ID, label: "Open space", page: { id: PAGE_ID } });
+        host.ui.registerNavigation({ id: PAGE_ID, label: LABEL, page: { id: PAGE_ID } });
         host.ui.registerPage({
             id: PAGE_ID,
-            label: "Open space",
+            label: LABEL,
             mount(container, context) {
                 const view = mountOpenSpace(container, context.host, context.signal, context.presented);
                 if (!context.presented)

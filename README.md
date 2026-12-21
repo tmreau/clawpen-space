@@ -1,6 +1,6 @@
-# Open space (`clawpen-space`)
+# Open Space (`clawpen-space`)
 
-Plugin OpenClaw « feature plugin » qui ajoute une page native **Open space** dans la barre latérale du Control UI.
+Plugin OpenClaw « feature plugin » qui ajoute une page native **Open Space** dans la barre latérale du Control UI.
 
 - Une pièce par agent (`host.agents`), un bureau par session (`host.sessions.observe`) avec personnage pixel-art (session, sous-agent, robot pour une automation).
 - Filtre « Sessions » : 24 h (par défaut) / 7 jours / toutes. Les sessions actives, en attente ou bloquées restent toujours visibles ; un agent sans session dans la période n'a pas de pièce, sauf en mode « toutes ».
@@ -28,7 +28,7 @@ Dans la config OpenClaw, sous `plugins.entries.clawpen-space.config` (prise en c
 ```json5
 {
   polesPerFloor: 6,              // pôles par étage, pôle dev compris (1 à 6) ; la direction a toujours un seul pôle
-  openSpaceLabel: "Open space",  // nom de l'étage +1
+  openSpaceLabel: "Open Space",  // nom de l'étage +1
   families: [
     {
       id: "makeorg",             // identifiant stable

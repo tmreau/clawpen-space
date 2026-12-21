@@ -12,7 +12,7 @@ export const contract = defineFeatureContract({
   operations: {
     layout: {
       kind: "query",
-      description: "Configuration de l'immeuble Open space : pôles par étage et familles d'agents.",
+      description: "Configuration de l'immeuble Open Space : pôles par étage et familles d'agents.",
       input: Type.Object({}, { additionalProperties: false }),
       output: Type.Object({
         polesPerFloor: Poles,
@@ -33,7 +33,7 @@ export const contract = defineFeatureContract({
 
 const plugin = defineFeaturePlugin({
   contract,
-  name: "Open space",
+  name: "Open Space",
   description: "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
   setup: (api) => ({
     // Relu à chaque appel : une modification de la config est prise en compte sans réinstaller.

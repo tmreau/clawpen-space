@@ -4308,7 +4308,7 @@ var CONFIG_JSON_SCHEMA = {
       type: "string",
       minLength: 1,
       maxLength: 40,
-      default: "Open space",
+      default: "Open Space",
       description: "Nom de l'\xE9tage des agents sans famille (+1)."
     },
     families: {
@@ -4337,7 +4337,7 @@ var CONFIG_JSON_SCHEMA = {
     }
   }
 };
-var DEFAULT_CONFIG = { polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open space", families: [] };
+var DEFAULT_CONFIG = { polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
 var int = (v, d) => typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_POLES_PER_FLOOR ? v : d;
 var text = (v, d, max = 40) => typeof v === "string" && v.trim() ? v.trim().slice(0, max) : d;
 function normalizeConfig(raw) {
@@ -4371,7 +4371,7 @@ var contract = defineFeatureContract({
   operations: {
     layout: {
       kind: "query",
-      description: "Configuration de l'immeuble Open space : p\xF4les par \xE9tage et familles d'agents.",
+      description: "Configuration de l'immeuble Open Space : p\xF4les par \xE9tage et familles d'agents.",
       input: typebox_exports.Object({}, { additionalProperties: false }),
       output: typebox_exports.Object({
         polesPerFloor: Poles,
@@ -4391,7 +4391,7 @@ var contract = defineFeatureContract({
 });
 var plugin = defineFeaturePlugin({
   contract,
-  name: "Open space",
+  name: "Open Space",
   description: "Vue \xAB open-space \xBB en temps r\xE9el des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
   setup: (api) => ({
     // Relu à chaque appel : une modification de la config est prise en compte sans réinstaller.
