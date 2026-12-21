@@ -16,7 +16,12 @@
 .mos-page .mos-flash{font-size:12px;font-weight:600;color:var(--text-strong,var(--text));border:1px solid var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);border-radius:12px;padding:3px 10px;animation:mos-flash-in .35s ease-out}
 .mos-page .mos-wrap{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
 .mos-page .mos-fwrap{flex:1 1 560px;position:relative;min-width:0}
-.mos-page .mos-floor{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;min-width:0}
+.mos-page .mos-floor{display:flex;flex-direction:column;gap:14px;min-width:0}
+.mos-page .mos-storey{min-width:0}
+.mos-page .mos-storey-h{display:flex;align-items:baseline;gap:8px;margin:0 0 6px;font-size:13px;font-weight:600;color:var(--text-strong,var(--text));border-bottom:1px solid var(--border);padding-bottom:4px}
+.mos-page .mos-storey-n{font-variant-numeric:tabular-nums;font-size:11.5px;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--accent-foreground,#fff)}
+.mos-page .mos-storey-ct{margin-left:auto;font-size:11.5px;font-weight:400;color:var(--muted)}
+.mos-page .mos-storey-rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;min-width:0}
 .mos-page .mos-room{border:2px solid var(--border-strong,var(--border));border-radius:6px;padding:10px 10px 12px;position:relative;
  background:repeating-conic-gradient(color-mix(in srgb,var(--card) 92%,var(--text) 8%) 0 25%,color-mix(in srgb,var(--card) 97%,var(--text) 3%) 0 50%) 0 0/22px 22px}
 .mos-page .mos-room.mos-busy{border-color:color-mix(in srgb,var(--mos-wk) 70%,var(--border-strong,var(--border)))}
@@ -151,3 +156,13 @@
 .mos-page .mos-h-floor:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .mos-page .mos-h-fc{font-size:11px;min-width:1.5em;text-align:center;padding:0 5px;border-radius:999px;background:rgba(127,127,127,.2)}
 .mos-page .mos-h-elev{font:700 7px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#ffb020}
+
+/* Page : vue liste à gauche, vue hôtel à droite (empilées sur un écran étroit) */
+.mos-page .mos-main{display:grid;grid-template-columns:minmax(340px,1fr) minmax(480px,1.35fr);gap:14px;align-items:start;min-width:0}
+.mos-page .mos-col-list,.mos-page .mos-col-hotel{min-width:0}
+.mos-page .mos-col-hotel{position:sticky;top:8px}
+.mos-page .mos-main .mos-wrap{flex-direction:column;align-items:stretch}
+.mos-page .mos-main .mos-fwrap{flex:1 1 auto;width:100%}
+.mos-page .mos-main .mos-detail{flex:0 0 auto;width:100%}
+@media (max-width:1100px){.mos-page .mos-main{grid-template-columns:1fr}.mos-page .mos-col-hotel{position:static}}
+

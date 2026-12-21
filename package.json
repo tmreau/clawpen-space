@@ -1,6 +1,6 @@
 {
   "name": "openclaw-plugin-clawpen-space",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "type": "module",
   "private": true,
   "scripts": {
@@ -11,16 +11,17 @@
   "files": [
     "dist",
     "openclaw.plugin.json",
-    "README.md"
+    "README.md",
+    "assets"
   ],
   "peerDependencies": {
     "openclaw": ">=2026.11.10"
   },
   "devDependencies": {
-    "openclaw": "2026.11.10",
     "esbuild": "0.28.2",
-    "typescript": "7.0.2",
-    "typebox": "1.4.3"
+    "openclaw": "2026.12.16",
+    "typebox": "1.4.3",
+    "typescript": "7.0.2"
   },
   "openclaw": {
     "extensions": [
@@ -31,7 +32,7 @@
       "pluginApi": ">=2026.11.10"
     },
     "build": {
-      "openclawVersion": "2026.11.10"
+      "openclawVersion": "2026.12.16"
     }
   }
 }

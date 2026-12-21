@@ -21,7 +21,7 @@ export const CONFIG_JSON_SCHEMA = {
             type: "string",
             minLength: 1,
             maxLength: 40,
-            default: "Open space",
+            default: "Open Space",
             description: "Nom de l'étage des agents sans famille (+1).",
         },
         families: {
@@ -50,7 +50,7 @@ export const CONFIG_JSON_SCHEMA = {
         },
     },
 };
-export const DEFAULT_CONFIG = { polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open space", families: [] };
+export const DEFAULT_CONFIG = { polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
 const int = (v, d) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_POLES_PER_FLOOR ? v : d);
 const text = (v, d, max = 40) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : d);
 /** Configuration complète à partir d'une valeur brute (tolérante : ignore ce qui est invalide). */

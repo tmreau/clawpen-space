@@ -1,8 +1,8 @@
 {
   "id": "clawpen-space",
-  "name": "Open space",
+  "name": "Open Space",
   "description": "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
-  "version": "0.3.0",
+  "version": "0.3.3",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -18,7 +18,7 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 40,
-        "default": "Open space",
+        "default": "Open Space",
         "description": "Nom de l'étage des agents sans famille (+1)."
       },
       "families": {
@@ -81,9 +81,10 @@
     "onStartup": true
   },
   "controlUi": {
-    "entry": "dist/control-ui/4ca577f8fc0ea29820a949395ec16d0595e4c820f9d7b8d93b0c5e68e57fa00d/index.js",
+    "navigationIcon": "assets/navigation-icon.svg",
+    "entry": "dist/control-ui/a689a1201255f3a8e351101c08843610e6343f7c2519980f3db85e88f89a5934/index.js",
     "styles": [
-      "dist/control-ui/4ca577f8fc0ea29820a949395ec16d0595e4c820f9d7b8d93b0c5e68e57fa00d/index.css"
+      "dist/control-ui/a689a1201255f3a8e351101c08843610e6343f7c2519980f3db85e88f89a5934/index.css"
     ]
   },
   "contracts": {

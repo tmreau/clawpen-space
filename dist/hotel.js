@@ -21,7 +21,6 @@ const PX = 1.3; // taille d'un pixel de personnage
 const DESK_H = 12;
 const SEATS_PER_POLE = 6;
 const OUTLINE = "rgba(28,22,18,.6)";
-const STORE_KEY = "clawpen-space:hotel-hidden";
 // Circulation : porte d'entrée sur le mur du fond, couloirs, porte du bureau de direction.
 const DOOR_X = 13.5;
 const ENTRY = { x: DOOR_X, y: 0.5 };
@@ -625,10 +624,7 @@ export function mountHotel(opts) {
     h2.textContent = "Vue hôtel";
     const info = document.createElement("span");
     info.className = "mos-h-info";
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "mos-h-toggle";
-    head.append(h2, info, toggle);
+    head.append(h2, info);
     const body = document.createElement("div");
     body.className = "mos-h-bodywrap";
     const svg = sv("svg", { class: "mos-h-svg", role: "img", "aria-label": "Plan isométrique de l'open space" });
@@ -871,12 +867,7 @@ export function mountHotel(opts) {
     let initialized = false;
     let instantNext = false;
     let hostPaused = false;
-    let hidden = false;
-    try {
-        hidden = localStorage.getItem(STORE_KEY) === "1";
-    }
-    catch { /* stockage indisponible */ }
-    const paused = () => hostPaused || hidden;
+    const paused = () => hostPaused;
     let raf = 0;
     let last = 0;
     let orderSig = "";
@@ -1088,8 +1079,6 @@ export function mountHotel(opts) {
     let lastU = null;
     function update(u) {
         lastU = u;
-        if (hidden)
-            return;
         const instant = !initialized || instantNext || opts.reducedMotion() || paused();
         instantNext = false;
         selected = u.selected;
@@ -1466,28 +1455,6 @@ export function mountHotel(opts) {
         refreshDecor();
         sortObjects();
     }
-    function applyHidden() {
-        root.classList.toggle("mos-h-hidden", hidden);
-        body.hidden = hidden;
-        toggle.textContent = hidden ? "Afficher" : "Masquer";
-        toggle.setAttribute("aria-expanded", String(!hidden));
-        toggle.title = hidden ? "Afficher la vue hôtel" : "Masquer la vue hôtel";
-    }
-    toggle.addEventListener("click", () => {
-        hidden = !hidden;
-        try {
-            localStorage.setItem(STORE_KEY, hidden ? "1" : "0");
-        }
-        catch { /* stockage indisponible */ }
-        applyHidden();
-        if (hidden)
-            finishMoves();
-        else if (lastU) {
-            instantNext = true;
-            update(lastU);
-        }
-    });
-    applyHidden();
     paintChairs(new Map());
     sortObjects();
     return {
