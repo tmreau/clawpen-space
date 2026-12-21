@@ -28,7 +28,7 @@ const DEV_POLE = 1;
 const DEV_COLOR = "#22c55e";
 const AGENT_COLORS = ["#e3b341", "#3d7bfd", "#ec4899", "#9b51e0", "#e5484d", "#12a5b8", "#f08c2e"];
 /** Couleur d'agent d'un pôle : rang parmi les pôles d'agents (le pôle dev ne consomme pas de couleur). */
-const colorOfPole = (i) => AGENT_COLORS[POLES.slice(0, i).filter((p) => !p.dev).length % AGENT_COLORS.length];
+const colorOfPole = (i) => (POLES[i]?.dev ? DEV_COLOR : AGENT_COLORS[POLES.slice(0, i).filter((p) => !p.dev).length % AGENT_COLORS.length]);
 const HAIRS = ["#3b2a20", "#1d1d1d", "#a0622d", "#e0b866", "#6d4c41", "#b8b8b8", "#c0392b", "#2d5bd1"];
 const PANTS = ["#33415c", "#2c3e50", "#4a3b2a", "#5b6170", "#1f2933"];
 const SKINS = ["#f6d2b5", "#ecb78f", "#cf9466", "#9a6141", "#6e4430"];
@@ -581,25 +581,52 @@ function clawpenSign(x0, top) {
     g.append(t, st);
     return g;
 }
-/** Attribution des pôles d'agents : la direction (main, sinon le 1er agent) au pôle 0, puis les autres agents
- *  dans l'ordre de la config, en sautant le pôle dev. Partagée avec la vue du haut pour garder les mêmes couleurs. */
-function assignPoles(agents, sessions) {
+/** Famille d'un agent : préfixe de son id avant le premier tiret (« make-dev » → « make »). */
+const familyOf = (id) => id.split(/[-_]/)[0] || id;
+/** Attribution des pôles :
+ *  - la direction (agent par défaut de la Gateway) au pôle 0 ;
+ *  - l'agent dev (id « …-dev »), s'il existe, occupe le pôle dev ;
+ *  - les autres agents aux îlots restants, regroupés par famille de préfixe (les « make-… » côte à côte),
+ *    dans l'ordre de la config. S'il y a plus d'agents que d'îlots, ceux qui ont des sessions passent d'abord,
+ *    pour qu'un agent inactif ne prenne pas la place d'un agent au travail.
+ *  Partagée avec la vue du haut pour garder les mêmes couleurs. */
+function assignPoles(agents, sessions, roles) {
     const map = new Map();
-    const director = agents.find((a) => a.id === "main")?.id ?? agents[0]?.id ?? "main";
+    const director = roles.directorId ?? agents.find((a) => a.id === "main")?.id ?? agents[0]?.id ?? "main";
     map.set(director, 0);
+    if (roles.devAgentId && roles.devAgentId !== director)
+        map.set(roles.devAgentId, DEV_POLE);
+    const ids = [];
+    for (const id of [...agents.map((a) => a.id), ...sessions.filter((s) => !s.dev).map((s) => s.agentId)])
+        if (!map.has(id) && !ids.includes(id))
+            ids.push(id);
+    const slots = POLES.filter((p) => !p.director && !p.dev).length;
+    const active = new Set(sessions.map((s) => s.agentId));
+    const famRank = new Map();
+    for (const id of [...agents.map((x) => x.id), ...ids])
+        if (!famRank.has(familyOf(id)))
+            famRank.set(familyOf(id), famRank.size);
+    const order = ids.map((id, i) => ({ id, i, fam: famRank.get(familyOf(id)), on: active.has(id) ? 0 : 1 }));
+    if (ids.length > slots) {
+        const keep = new Set([...order].sort((a, b) => a.on - b.on || a.fam - b.fam || a.i - b.i).slice(0, slots).map((o) => o.id));
+        for (let k = order.length - 1; k >= 0; k--)
+            if (!keep.has(order[k].id))
+                order.splice(k, 1);
+    }
+    order.sort((a, b) => a.fam - b.fam || a.i - b.i);
     let next = 1;
-    for (const id of [...agents.map((a) => a.id), ...sessions.filter((s) => !s.dev).map((s) => s.agentId)]) {
-        while (next < POLES.length && POLES[next].dev)
+    for (const { id } of order) {
+        while (next < POLES.length && (POLES[next].dev || POLES[next].director))
             next++;
-        if (map.has(id) || next >= POLES.length)
-            continue;
+        if (next >= POLES.length)
+            break;
         map.set(id, next++);
     }
     return map;
 }
 /** Couleur de thème de chaque agent (identique à celle de son pôle dans la vue hôtel). */
-export function agentColors(agents, sessions) {
-    return new Map([...assignPoles(agents, sessions).entries()].map(([id, i]) => [id, colorOfPole(i)]));
+export function agentColors(agents, sessions, roles) {
+    return new Map([...assignPoles(agents, sessions, roles).entries()].map(([id, i]) => [id, colorOfPole(i)]));
 }
 export const HOTEL_DEV_COLOR = DEV_COLOR;
 export function mountHotel(opts) {
@@ -981,7 +1008,7 @@ export function mountHotel(opts) {
         const instant = !initialized || instantNext || opts.reducedMotion() || paused();
         instantNext = false;
         selected = u.selected;
-        poleOf = assignPoles(u.agents, u.sessions);
+        poleOf = assignPoles(u.agents, u.sessions, u.roles);
         colorOf = new Map([...poleOf.entries()].map(([id, i]) => [id, colorOfPole(i)]));
         const byId = new Map(u.agents.map((a) => [a.id, a]));
         const rank = { work: 0, wait: 1, block: 2, idle: 3 };
@@ -1103,7 +1130,9 @@ export function mountHotel(opts) {
                 const c = counts.get(i);
                 const q = queued.get(i) ?? 0;
                 rugs[i].setAttribute("fill", "#1b1f24");
-                sg.title.textContent = "</> Pôle dev";
+                const devA = u.roles.devAgentId ? byId.get(u.roles.devAgentId) : undefined;
+                const devName = devA ? `${devA.emoji ? devA.emoji + " " : ""}${devA.name}` : "Pôle dev";
+                sg.title.textContent = devName;
                 sg.sub.textContent = `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${c?.chill ? ` · ${c.chill} en détente` : ""}${q ? ` · +${q}` : ""}`;
                 sg.title.setAttribute("y", "1.5");
                 sg.bg.setAttribute("height", "20");
@@ -1120,7 +1149,7 @@ export function mountHotel(opts) {
                 it.className = "mos-h-lg";
                 const sw = document.createElement("i");
                 sw.style.background = DEV_COLOR;
-                it.append(sw, document.createTextNode("</> Pôle dev (sessions de développement, tous agents)"));
+                it.append(sw, document.createTextNode(`${devName} (sessions de développement, tous agents)`));
                 legend.append(it);
                 return;
             }
@@ -1131,7 +1160,7 @@ export function mountHotel(opts) {
                 rugs[i].setAttribute("fill", id ? col : "#b9b4aa");
             const sg = signs[i];
             const name = id ? `${a?.emoji ? a.emoji + " " : ""}${a?.name ?? id}` : "Pôle libre";
-            sg.title.textContent = p.director ? `DIRECTION · ${name}` : name;
+            sg.title.textContent = name;
             const c = counts.get(i);
             const q = queued.get(i) ?? 0;
             sg.sub.textContent = id ? `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${c?.chill ? ` · ${c.chill} en détente` : ""}${q ? ` · +${q}` : ""}` : "";
