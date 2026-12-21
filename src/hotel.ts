@@ -1133,7 +1133,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
         const q = queued.get(i) ?? 0;
         rugs[i]!.setAttribute("fill", "#1b1f24");
         const devA = u.roles.devAgentId ? byId.get(u.roles.devAgentId) : undefined;
-        const devName = devA ? `</> ${devA.emoji ? devA.emoji + " " : ""}${devA.name}` : "</> Pôle dev";
+        const devName = devA ? `${devA.emoji ? devA.emoji + " " : ""}${devA.name}` : "Pôle dev";
         sg.title.textContent = devName;
         sg.sub.textContent = `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${c?.chill ? ` · ${c.chill} en détente` : ""}${q ? ` · +${q}` : ""}`;
         sg.title.setAttribute("y", "1.5");
@@ -1160,7 +1160,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
       if (!p.director) rugs[i]!.setAttribute("fill", id ? col : "#b9b4aa");
       const sg = signs[i]!;
       const name = id ? `${a?.emoji ? a.emoji + " " : ""}${a?.name ?? id}` : "Pôle libre";
-      sg.title.textContent = p.director ? `DIRECTION · ${name}` : name;
+      sg.title.textContent = name;
       const c = counts.get(i);
       const q = queued.get(i) ?? 0;
       sg.sub.textContent = id ? `${c?.n ?? 0}/${SEATS_PER_POLE}${c?.busy ? ` · ${c.busy} au travail` : ""}${c?.chill ? ` · ${c.chill} en détente` : ""}${q ? ` · +${q}` : ""}` : "";
