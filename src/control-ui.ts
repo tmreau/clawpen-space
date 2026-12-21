@@ -208,59 +208,109 @@ function mountOpenPlan(container: HTMLElement, host: ControlUiHost, signal: Abor
 
   // ---------- Squelette ----------
   const root = el("section", "mos-page");
-  const top = el("div", "mos-top");
-  const metrics = el("div", "mos-metrics");
-  const metric = (label: string) => {
-    const d = el("div", "mos-m"); const b = el("b", null, "–"); d.append(b, el("span", null, label)); metrics.append(d); return b;
-  };
-  const mAg = metric("pôles");
-  const mWk = metric("au travail");
-  const mBl = metric("bloquées");
-  const mD1 = metric("actives sur 24 h");
-
-  const legend = el("div", "mos-legend");
-  const dot = (color: string, label: string) => {
-    const s = el("span"); const i = el("i", "mos-dot"); i.style.background = color; s.append(i, document.createTextNode(label)); return s;
-  };
-  const lineLegend = (color: string, label: string) => {
-    const s = el("span");
-    const svg = sv("svg", { width: "26", height: "8", "aria-hidden": "true" });
-    svg.append(sv("line", { x1: "1", y1: "4", x2: "25", y2: "4", stroke: color, "stroke-width": "2", "stroke-dasharray": "5 4" }));
-    s.append(svg, document.createTextNode(label));
-    return s;
-  };
-  const lkbar = el("span", "mos-lkbar");
-  lkbar.setAttribute("role", "group"); lkbar.setAttribute("aria-label", "Liens affichés");
-  lkbar.append(document.createTextNode("Liens :"));
-  const modeButtons: HTMLButtonElement[] = [];
-  for (const [m, label] of [["live", "en cours"], ["recent", "+ récents"], ["all", "tous"], ["none", "masqués"]] as const) {
-    const b = el("button", null, label); b.type = "button"; b.dataset.m = m;
-    b.addEventListener("click", () => { state.mode = m; syncModes(); render(); });
-    modeButtons.push(b); lkbar.append(b);
-  }
-  const syncModes = () => modeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.m === state.mode)));
-  const pdbar = el("span", "mos-lkbar");
-  pdbar.setAttribute("role", "group"); pdbar.setAttribute("aria-label", "Période affichée");
-  pdbar.append(document.createTextNode("Sessions :"));
-  const periodButtons: HTMLButtonElement[] = [];
-  for (const [p, label] of [["24h", "24 h"], ["7d", "7 jours"], ["all", "toutes"]] as const) {
-    const b = el("button", null, label); b.type = "button"; b.dataset.p = p;
-    b.addEventListener("click", () => { state.period = p; syncPeriods(); render(); });
-    periodButtons.push(b); pdbar.append(b);
-  }
-  const syncPeriods = () => periodButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.p === state.period)));
-  legend.append(
-    dot("var(--ok)", "au travail"), dot("var(--warn)", "en attente"), dot("var(--danger)", "bloquée / interrompue"), dot("var(--muted)", "en pause"),
-    el("span", null, "🧑 session · 🧒 sous-agent · 🤖 automation"),
-    lineLegend("var(--accent)", "invocation inter-agents"), lineLegend("var(--ok)", "sous-agent du même pôle"), lkbar, pdbar,
-  );
-  const freshLine = el("div", "mos-fresh", "Chargement…");
+  // ---------- En-tête : titre + état du direct | filtres ; chiffres clés | légende (repliable) ----------
+  const top = el("header", "mos-top");
+  const titleBar = el("div", "mos-titlebar");
+  const live = el("div", "mos-live");
+  const liveDot = el("i", "mos-live-dot");
+  const freshLine = el("span", "mos-fresh", "Chargement…");
   freshLine.setAttribute("aria-live", "polite");
   const retry = el("button", "mos-retry", "Réessayer"); retry.type = "button"; retry.hidden = true;
   retry.addEventListener("click", () => { void refreshAll(); });
-  const freshRow = el("div", "mos-freshrow"); freshRow.append(freshLine, retry);
+  live.append(liveDot, freshLine, retry);
+  const titleLeft = el("div", "mos-title");
+
+  // Bloc de droite : les deux filtres en contrôles segmentés, puis le Statut (pastille « En direct »), chacun avec son intitulé.
+  const filters = el("div", "mos-filters");
+  const segmented = <K extends string>(label: string, aria: string, opts: readonly (readonly [K, string, string])[], pick: (k: K) => void) => {
+    const g = el("div", "mos-filter");
+    const l = el("span", "mos-filter-l", label);
+    const seg = el("div", "mos-seg");
+    seg.setAttribute("role", "group"); seg.setAttribute("aria-label", aria);
+    const btns: HTMLButtonElement[] = [];
+    for (const [k, txt, tip] of opts) {
+      const b = el("button", null, txt); b.type = "button"; b.dataset.k = k; b.title = tip;
+      b.addEventListener("click", () => pick(k));
+      btns.push(b); seg.append(b);
+    }
+    g.append(l, seg);
+    filters.append(g);
+    return (cur: K) => btns.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.k === cur)));
+  };
+  const syncPeriods = (): void => syncPeriod(state.period);
+  const syncModes = (): void => syncMode(state.mode);
+  const syncPeriod = segmented("Sessions", "Période des sessions affichées", [
+    ["24h", "24 h", "Sessions actives ou mises à jour depuis 24 h"],
+    ["7d", "7 jours", "Sessions actives ou mises à jour depuis 7 jours"],
+    ["all", "Toutes", "Toutes les sessions"],
+  ] as const, (k) => { state.period = k; syncPeriods(); render(); });
+  const syncMode = segmented("Liens", "Liens d'invocation affichés", [
+    ["live", "En cours", "Liens des sessions en cours"],
+    ["recent", "Récents", "En cours, plus ceux des 15 dernières minutes"],
+    ["all", "Tous", "Tous les liens d'invocation"],
+    ["none", "Aucun", "Masquer les liens d'invocation"],
+  ] as const, (k) => { state.mode = k; syncModes(); render(); });
+  {
+    const g = el("div", "mos-filter mos-filter-status");
+    g.append(el("span", "mos-filter-l", "Statut"), live);
+    filters.append(g);
+  }
+  titleBar.append(titleLeft, filters);
+
+  // Chiffres clés.
+  const statsBar = el("div", "mos-statsbar");
+  const metrics = el("div", "mos-metrics");
+  const metric = (label: string, cls = "") => {
+    const d = el("div", "mos-m" + (cls ? " " + cls : "")); const b = el("b", null, "–"); d.append(b, el("span", null, label)); metrics.append(d); return b;
+  };
+  const mAg = metric("pôles");
+  const mWk = metric("au travail", "mos-m-wk");
+  const mBl = metric("bloquées", "mos-m-bk");
+  const mD1 = metric("actives sur 24 h");
+
+  // Légende : repliée par défaut, ouverte ou fermée au choix (mémorisé).
+  const dot = (color: string, label: string) => {
+    const sp = el("span"); const i = el("i", "mos-dot"); i.style.background = color; sp.append(i, document.createTextNode(label)); return sp;
+  };
+  const lineLegend = (color: string, label: string) => {
+    const sp = el("span");
+    const svg = sv("svg", { width: "26", height: "8", "aria-hidden": "true" });
+    svg.append(sv("line", { x1: "1", y1: "4", x2: "25", y2: "4", stroke: color, "stroke-width": "2", "stroke-dasharray": "5 4" }));
+    sp.append(svg, document.createTextNode(label));
+    return sp;
+  };
+  // Bouton « Légende » : la légende s'ouvre sur la même ligne, à sa gauche.
+  const legendBox = el("div", "mos-legend");
+  const legendBody = el("div", "mos-legend-body");
+  legendBody.id = `${PLUGIN_ID}-legend`;
+  const legendSum = el("button", "mos-legend-btn", "Légende");
+  legendSum.type = "button";
+  legendSum.setAttribute("aria-controls", legendBody.id);
+  const group = (title: string, ...items: HTMLElement[]) => { const g = el("div", "mos-legend-g"); g.append(el("b", null, title), ...items); return g; };
+  legendBox.append(legendBody, legendSum);
+  legendBody.append(
+    group("États", dot("var(--ok)", "au travail"), dot("var(--warn)", "en attente"), dot("var(--danger)", "bloquée / interrompue"), dot("var(--muted)", "en pause")),
+    group("Personnages", el("span", null, "🧑 session"), el("span", null, "🧒 sous-agent"), el("span", null, "🤖 automation")),
+    group("Liens", lineLegend("var(--accent)", "entre agents"), lineLegend("var(--ok)", "dans le même pôle")),
+  );
+  const LEGEND_KEY = `${PLUGIN_ID}:legend-open`;
+  const setLegend = (open: boolean) => {
+    legendBody.hidden = !open;
+    legendBox.classList.toggle("mos-open", open);
+    legendSum.setAttribute("aria-expanded", String(open));
+  };
+  let legendOpen = false;
+  try { legendOpen = localStorage.getItem(LEGEND_KEY) === "1"; } catch { /* stockage indisponible */ }
+  setLegend(legendOpen);
+  legendSum.addEventListener("click", () => {
+    legendOpen = !legendOpen;
+    setLegend(legendOpen);
+    try { localStorage.setItem(LEGEND_KEY, legendOpen ? "1" : "0"); } catch { /* idem */ }
+  });
+  statsBar.append(metrics, legendBox);
+
   const flashBox = el("div", "mos-flashbox"); flashBox.setAttribute("aria-live", "polite");
-  top.append(metrics, legend, freshRow, flashBox);
+  top.append(titleBar, statsBar, flashBox);
 
   const wrap = el("div", "mos-wrap");
   const fwrap = el("div", "mos-fwrap");
@@ -326,7 +376,8 @@ function mountOpenPlan(container: HTMLElement, host: ControlUiHost, signal: Abor
   signal.addEventListener("abort", () => { fitObs?.disconnect(); if (fitRaf) cancelAnimationFrame(fitRaf); window.removeEventListener("resize", queueFit); narrow?.removeEventListener?.("change", queueFit); }, { once: true });
   // Titre : configurable (config.title), sinon « <nom de l'agent par défaut> Corp ».
   const h1 = el("h1", null, LABEL);
-  root.append(h1, top, main);
+  titleLeft.prepend(h1);
+  root.append(top, main);
   container.append(root);
   syncModes();
   syncPeriods();
@@ -547,14 +598,17 @@ function mountOpenPlan(container: HTMLElement, host: ControlUiHost, signal: Abor
     for (const s of state.sessions) { if (s.s === "work") wk++; if (s.s === "block") bl++; if (now - s.upd < 86_400_000) d1++; }
     mAg.textContent = String(rooms.length); mWk.textContent = String(wk); mBl.textContent = String(bl); mD1.textContent = String(d1);
 
-    freshLine.className = "mos-fresh" + (state.err ? " mos-err" : "");
+    live.className = "mos-live" + (state.err ? " mos-err" : !state.loaded ? " mos-wait" : "");
     if (!state.loaded) {
-      freshLine.textContent = state.err ? `Impossible de charger les sessions : ${state.err}` : "Chargement…";
+      freshLine.textContent = state.err ? "Chargement impossible" : "Chargement…";
+      live.title = state.err ? `Impossible de charger les sessions : ${state.err}` : "";
     } else {
-      freshLine.textContent = `Données en direct · actualisé ${new Date(state.ts).toLocaleTimeString("fr-FR")}`
-        + (state.loading ? " · actualisation…" : "")
-        + (state.err ? ` · échec de l'actualisation : ${state.err} (dernières données conservées)` : "")
-        + (state.sessions.length >= SESSION_LIMIT ? ` · ${SESSION_LIMIT} sessions les plus récentes affichées` : "");
+      const at = new Date(state.ts).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+      freshLine.textContent = state.err ? `Hors ligne · ${at}` : `En direct · ${at}`;
+      live.title = `Actualisé à ${new Date(state.ts).toLocaleTimeString("fr-FR")}`
+        + (state.loading ? " · actualisation en cours" : "")
+        + (state.err ? `\nÉchec de l'actualisation : ${state.err} (dernières données conservées)` : "")
+        + (state.sessions.length >= SESSION_LIMIT ? `\n${SESSION_LIMIT} sessions les plus récentes affichées` : "");
     }
     retry.hidden = !state.err;
     flashBox.replaceChildren(...flash.map((f) => el("div", "mos-flash", `📣 ${f.text}`)));
