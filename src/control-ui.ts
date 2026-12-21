@@ -275,6 +275,33 @@ function mountOpenSpace(container: HTMLElement, host: ControlUiHost, signal: Abo
   const hotelCol = el("div", "mos-col-hotel");
   hotelCol.append(hotel.el);
   main.append(listCol, hotelCol);
+  // Pleine hauteur : la zone occupe toute la hauteur visible sous l'en-tête ; la vue liste défile dans sa colonne,
+  // la vue hôtel remplit la sienne. Écran étroit (colonnes empilées) : hauteur naturelle.
+  const narrow = window.matchMedia?.("(max-width: 1100px)");
+  const scrollParentOf = (n: HTMLElement): HTMLElement | null => {
+    for (let p = n.parentElement; p; p = p.parentElement) {
+      const oy = getComputedStyle(p).overflowY;
+      if ((oy === "auto" || oy === "scroll" || oy === "overlay") && p.scrollHeight > p.clientHeight + 1) return p;
+    }
+    return null;
+  };
+  const fitHeight = () => {
+    if (signal.aborted) return;
+    if (narrow?.matches || !main.isConnected) { main.classList.remove("mos-fit"); main.style.height = ""; return; }
+    const sp = scrollParentOf(main);
+    const viewTop = sp ? sp.getBoundingClientRect().top : 0;
+    const viewH = sp ? sp.clientHeight : window.innerHeight;
+    const scrolled = sp ? sp.scrollTop : window.scrollY;
+    const offset = main.getBoundingClientRect().top - viewTop + scrolled;
+    main.classList.add("mos-fit");
+    main.style.height = `${Math.max(420, Math.floor(viewH - offset - 12))}px`;
+  };
+  const fitObs = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => fitHeight()) : null;
+  fitObs?.observe(container);
+  window.addEventListener("resize", fitHeight);
+  narrow?.addEventListener?.("change", fitHeight);
+  requestAnimationFrame(fitHeight);
+  signal.addEventListener("abort", () => { fitObs?.disconnect(); window.removeEventListener("resize", fitHeight); narrow?.removeEventListener?.("change", fitHeight); }, { once: true });
   root.append(el("h1", null, LABEL), top, main);
   container.append(root);
   syncModes();

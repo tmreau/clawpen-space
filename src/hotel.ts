@@ -669,13 +669,6 @@ function clawpenSign(x0: number, top: number): SVGGElement {
 export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotion: () => boolean }) {
   const root = document.createElement("section");
   root.className = "mos-hotel";
-  const head = document.createElement("div");
-  head.className = "mos-h-head";
-  const h2 = document.createElement("h2");
-  h2.textContent = "Vue hôtel";
-  const info = document.createElement("span");
-  info.className = "mos-h-info";
-  head.append(h2, info);
 
   const body = document.createElement("div");
   body.className = "mos-h-bodywrap";
@@ -694,7 +687,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
   tabs.setAttribute("role", "tablist");
   tabs.setAttribute("aria-label", "Étages");
   body.append(tabs, svg, legend, caption);
-  root.append(head, body);
+  root.append(body);
 
   // Éléments propres à un type d'étage : « lobby » (RDC), « work » (étages de travail), « dev » (étage avec pôle dev).
   type Grp = "lobby" | "work" | "dev";
@@ -1200,13 +1193,11 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     paintFloor();
 
     const unplaced = u.sessions.filter((s) => poleFor(s) == null).length;
-    const present = [...chars.values()].filter((c) => c.mode !== "leave");
-    const chill = present.filter((c) => c.spot && c.spot.act !== "desk").length;
     const nq = [...queued.values()].reduce((a, b) => a + b, 0);
-    info.textContent = `${present.length} personnage${present.length > 1 ? "s" : ""}${chill ? ` · ${chill} en détente` : ""}`
-      + (nq ? ` · ${nq} sans place libre` : "") + (unplaced ? ` · ${unplaced} session${unplaced > 1 ? "s" : ""} d'agents sans pôle` : "");
+    // Alertes rares (plus de place libre, session sans pôle) : en fin de légende, seulement si elles existent.
+    const warn = (nq ? ` · ${nq} sans place libre` : "") + (unplaced ? ` · ${unplaced} session${unplaced > 1 ? "s" : ""} d'agents sans pôle` : "");
     const sel = selected ? chars.get(selected) : undefined;
-    caption.textContent = sel ? `Sélection : ${sel.data.title} — pôle ${sel.data.agentId} · ${STATE_LABEL[sel.data.s]} (détail dans le panneau en haut)` : "Clique sur un personnage pour le sélectionner.";
+    caption.textContent = (sel ? `Sélection : ${sel.data.title} — pôle ${sel.data.agentId} · ${STATE_LABEL[sel.data.s]} (détail dans la vue liste)` : "Clique sur un personnage pour le sélectionner.") + warn;
 
     for (const ch of chars.values()) paint(ch);
     sortObjects();
