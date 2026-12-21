@@ -8,16 +8,16 @@ const Poles = Type.Integer({ minimum: 1, maximum: MAX_POLES_PER_FLOOR });
 
 // Une seule opération, en lecture : la page lit la configuration des familles et des étages.
 export const contract = defineFeatureContract({
-  pluginId: "clawpen-space",
+  pluginId: "clawpp",
   operations: {
     layout: {
       kind: "query",
-      description: "Configuration de l'immeuble Open Space : titre, pôles par étage et familles d'agents.",
+      description: "Configuration de l'immeuble Open plan : titre, pôles par étage et familles d'agents.",
       input: Type.Object({}, { additionalProperties: false }),
       output: Type.Object({
         title: Type.String({ maxLength: 60 }),
         polesPerFloor: Poles,
-        openSpaceLabel: Type.String({ maxLength: 40 }),
+        openPlanLabel: Type.String({ maxLength: 40 }),
         families: Type.Array(Type.Object({
           id: Type.String({ maxLength: 32 }),
           label: Type.String({ maxLength: 40 }),
@@ -34,8 +34,8 @@ export const contract = defineFeatureContract({
 
 const plugin = defineFeaturePlugin({
   contract,
-  name: "Open Space",
-  description: "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
+  name: "Open plan",
+  description: "Vue « open plan » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
   setup: (api) => ({
     // Relu à chaque appel : une modification de la config est prise en compte sans réinstaller.
     layout: (_input, context) => normalizeConfig(context.api.pluginConfig ?? api.pluginConfig),

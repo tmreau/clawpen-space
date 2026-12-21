@@ -1,4 +1,4 @@
-// Configuration du plugin (plugins.entries.clawpen-space.config) : familles d'agents et étages.
+// Configuration du plugin (plugins.entries.clawpp.config) : familles d'agents et étages.
 // Fichier sans dépendance : partagé par le backend (validation, opération « layout »),
 // la page du Control UI et le script qui écrit le schéma dans openclaw.plugin.json.
 export const MAX_POLES_PER_FLOOR = 6;
@@ -22,11 +22,11 @@ export const CONFIG_JSON_SCHEMA = {
             default: MAX_POLES_PER_FLOOR,
             description: "Nombre de pôles par étage, pôle dev compris (1 à 6). La direction a toujours un seul pôle, au RDC.",
         },
-        openSpaceLabel: {
+        openPlanLabel: {
             type: "string",
             minLength: 1,
             maxLength: 40,
-            default: "Open Space",
+            default: "Open plan",
             description: "Nom de l'étage des agents sans famille (+1).",
         },
         families: {
@@ -55,7 +55,7 @@ export const CONFIG_JSON_SCHEMA = {
         },
     },
 };
-export const DEFAULT_CONFIG = { title: "", polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
+export const DEFAULT_CONFIG = { title: "", polesPerFloor: MAX_POLES_PER_FLOOR, openPlanLabel: "Open plan", families: [] };
 const int = (v, d) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_POLES_PER_FLOOR ? v : d);
 const text = (v, d, max = 40) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : d);
 /** Configuration complète à partir d'une valeur brute (tolérante : ignore ce qui est invalide). */
@@ -82,5 +82,5 @@ export function normalizeConfig(raw) {
             polesPerFloor: int(o.polesPerFloor, polesPerFloor),
         });
     }
-    return { title: typeof r.title === "string" ? r.title.trim().slice(0, 60) : "", polesPerFloor, openSpaceLabel: text(r.openSpaceLabel, DEFAULT_CONFIG.openSpaceLabel), families };
+    return { title: typeof r.title === "string" ? r.title.trim().slice(0, 60) : "", polesPerFloor, openPlanLabel: text(r.openPlanLabel, DEFAULT_CONFIG.openPlanLabel), families };
 }

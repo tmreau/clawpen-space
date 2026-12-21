@@ -1,7 +1,7 @@
-// Vue « hôtel » isométrique façon Habbo Hotel : un open space de startup, un bureau de direction vitré
+// Vue « hôtel » isométrique façon Habbo Hotel : un open plan de startup, un bureau de direction vitré
 // et un îlot de bureaux par pôle d'agent. Les sessions invoquées (spawnedBy) entrent par la porte et
 // vont s'asseoir à leur bureau. L'immeuble a plusieurs étages reliés par un ascenseur : la direction et la
-// détente au RDC, l'open space au +1, un étage par famille d'agents ensuite (voir layout.ts).
+// détente au RDC, l'open plan au +1, un étage par famille d'agents ensuite (voir layout.ts).
 
 import { DEV_COLOR, floorName, type Layout, type PoleInfo } from "./layout.js";
 
@@ -61,7 +61,7 @@ const elevAt = (floor: number): Pt => ({ x: elevX(floor), y: 0.6 });
 const elevIn = (floor: number): Pt => ({ x: elevX(floor), y: -0.6 });
 const RIDE_BASE = 0.7; // durée d'un trajet en ascenseur (s), plus RIDE_PER_FLOOR par étage
 const RIDE_PER_FLOOR = 0.35;
-const FLOOR_KEY = "clawpen-space:hotel-floor";
+const FLOOR_KEY = "clawpp:hotel-floor";
 const HAIRS = ["#3b2a20", "#1d1d1d", "#a0622d", "#e0b866", "#6d4c41", "#b8b8b8", "#c0392b", "#2d5bd1"];
 const PANTS = ["#33415c", "#2c3e50", "#4a3b2a", "#5b6170", "#1f2933"];
 const SKINS = ["#f6d2b5", "#ecb78f", "#cf9466", "#9a6141", "#6e4430"];
@@ -640,8 +640,8 @@ function glassTable(x0: number, y0: number, x1: number, y1: number): Obj {
 }
 
 
-/** Affiche « clawpen » encadrée, posée à plat sur le mur du fond (y = 0). x0 = bord gauche, top = hauteur du haut. */
-function clawpenSign(x0: number, top: number): SVGGElement {
+/** Affiche « clawpp » encadrée, posée à plat sur le mur du fond (y = 0). x0 = bord gauche, top = hauteur du haut. */
+function clawppSign(x0: number, top: number): SVGGElement {
   // Repère local du mur : u vers la droite le long du mur (px), v vers le bas (px).
   const g = sv("g", { transform: `matrix(1,0.5,0,1,${sx(x0, 0).toFixed(1)},${(sy(x0, 0) - top).toFixed(1)})` });
   const Wd = 72, Ht = 30;
@@ -659,9 +659,9 @@ function clawpenSign(x0: number, top: number): SVGGElement {
     for (let xx = 0; xx < row.length; xx++) if (row[xx] === "R") g.append(sv("rect", { x: ox + xx * P2, y: oy + yy * P2, width: P2 + 0.05, height: P2 + 0.05, fill: yy < 2 ? "#ff8a7a" : "#ef4444" }));
   });
   const t = sv("text", { x: 25, y: 15.5, class: "mos-h-neon" });
-  t.textContent = "clawpen";
+  t.textContent = "clawpp";
   const st = sv("text", { x: 25.5, y: 23.5, class: "mos-h-neon2" });
-  st.textContent = "S P A C E";
+  st.textContent = "PEN · PLAN";
   g.append(t, st);
   return g;
 }
@@ -672,7 +672,7 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
 
   const body = document.createElement("div");
   body.className = "mos-h-bodywrap";
-  const svg = sv("svg", { class: "mos-h-svg", role: "img", "aria-label": "Plan isométrique de l'open space" });
+  const svg = sv("svg", { class: "mos-h-svg", role: "img", "aria-label": "Plan isométrique de l'open plan" });
   const floorL = sv("g");
   const objL = sv("g");
   const signL = sv("g");
@@ -721,11 +721,11 @@ export function mountHotel(opts: { onSelect: (key: string) => void; reducedMotio
     floorL.append(only(onWallR(a, b, 22, 60, { fill: "#bfe3ff" }), grp));
     floorL.append(only(poly([at((a + b) / 2, 0, 22), at((a + b) / 2, 0, 60)], { stroke: "#ffffff", "stroke-width": 2 }), grp));
   };
-  // RDC : fenêtres, tableau du bureau de direction, enseigne clawpen, tableau du salon.
+  // RDC : fenêtres, tableau du bureau de direction, enseigne clawpp, tableau du salon.
   windowR(2.3, 5.2, "lobby"); windowR(27.9, 29.7, "lobby");
   floorL.append(only(onWallL(2, 5, 22, 60, { fill: "#bfe3ff" }), "lobby"));
   floorL.append(only(onWallL(5.6, 7.4, 28, 50, { fill: "#f0b429" }), "lobby"), only(onWallL(5.85, 7.15, 32, 46, { fill: "#e5484d" }), "lobby"));
-  floorL.append(only(clawpenSign(14.5, 66), "lobby"));
+  floorL.append(only(clawppSign(14.5, 66), "lobby"));
   floorL.append(only(onWallR(23.4, 27.2, 34, 50, { fill: "#f4f1ea" }), "lobby"));
   for (const [k, c] of [[0, "#e5484d"], [1, "#3d7bfd"], [2, "#22a565"]] as const) floorL.append(only(poly([at(23.8, 0, 45 - k * 4), at(25.6 + k * 0.4, 0, 45 - k * 4)], { stroke: c, "stroke-width": 1.4, fill: "none" }), "lobby"));
   // Étages : fenêtres, tableau blanc près du pôle dev, affiches.

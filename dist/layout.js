@@ -2,7 +2,7 @@
 // et de la configuration des familles. Logique pure (sans DOM), partagée par la vue hôtel et la vue du haut.
 //
 // - RDC (étage 0) : la direction (agent par défaut, un seul pôle) et la salle de détente.
-// - +1 : l'open space des agents sans famille, avec un pôle dev (agent « dev », sinon pôle générique).
+// - +1 : l'open plan des agents sans famille, avec un pôle dev (agent « dev », sinon pôle générique).
 // - +2, +3… : un étage par famille configurée (dans l'ordre de la config), avec son propre pôle dev
 //   (agent « <préfixe>dev », ex. make-dev). Un groupe qui dépasse son nombre de pôles par étage
 //   continue à l'étage suivant.
@@ -38,7 +38,7 @@ export function computeLayout(agents, sessions, directorHint, config = DEFAULT_C
         groupOfAgent.set(id, g);
         members.get(g).push(id);
     }
-    // Agent dev de chaque groupe : « dev » pour l'open space, « <préfixe>dev » pour une famille.
+    // Agent dev de chaque groupe : « dev » pour l'open plan, « <préfixe>dev » pour une famille.
     const devAgent = new Map();
     for (const [g, list] of members) {
         const fam = config.families.find((f) => f.id === g);
@@ -57,7 +57,7 @@ export function computeLayout(agents, sessions, directorHint, config = DEFAULT_C
     colorOfAgent.set(directorId, DIRECTOR_COLOR);
     const devPoleOfGroup = new Map();
     const groups = [
-        { id: OPEN, label: config.openSpaceLabel, emoji: "", per: config.polesPerFloor },
+        { id: OPEN, label: config.openPlanLabel, emoji: "", per: config.polesPerFloor },
         ...config.families.map((f) => ({ id: f.id, label: f.label, emoji: f.emoji, per: f.polesPerFloor })),
     ];
     for (const g of groups) {
@@ -103,7 +103,7 @@ export function computeLayout(agents, sessions, directorHint, config = DEFAULT_C
                 return f.id;
         return null;
     };
-    /** Groupe d'une session de développement : celui de sa famille, sinon d'après son dossier, sinon l'open space. */
+    /** Groupe d'une session de développement : celui de sa famille, sinon d'après son dossier, sinon l'open plan. */
     const devGroupOf = (s) => {
         const g = groupOfAgent.get(s.agentId);
         if (g && g !== LOBBY && g !== OPEN)
