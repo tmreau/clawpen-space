@@ -2,11 +2,16 @@
   "id": "clawpen-space",
   "name": "Open Space",
   "description": "Vue « open-space » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
+      "title": {
+        "type": "string",
+        "maxLength": 60,
+        "description": "Titre de la page. Par défaut : le nom de l'agent par défaut suivi de « Corp » (ex. « Whisky Corp »)."
+      },
       "polesPerFloor": {
         "type": "integer",
         "minimum": 1,
@@ -82,9 +87,9 @@
   },
   "controlUi": {
     "navigationIcon": "assets/navigation-icon.svg",
-    "entry": "dist/control-ui/d0f4ffac54b261bc12d9f7ea98a6a1be7cabe32847ecb90a5dc48c0bf7039e75/index.js",
+    "entry": "dist/control-ui/31558f906ba7fa413d430747ca2c6e0ed3941e597fd1d82419245fb6c585b78e/index.js",
     "styles": [
-      "dist/control-ui/d0f4ffac54b261bc12d9f7ea98a6a1be7cabe32847ecb90a5dc48c0bf7039e75/index.css"
+      "dist/control-ui/31558f906ba7fa413d430747ca2c6e0ed3941e597fd1d82419245fb6c585b78e/index.css"
     ]
   },
   "contracts": {

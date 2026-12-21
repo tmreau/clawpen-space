@@ -318,7 +318,9 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
     });
     signal.addEventListener("abort", () => { fitObs?.disconnect(); if (fitRaf)
         cancelAnimationFrame(fitRaf); window.removeEventListener("resize", queueFit); narrow?.removeEventListener?.("change", queueFit); }, { once: true });
-    root.append(el("h1", null, LABEL), top, main);
+    // Titre : configurable (config.title), sinon « <nom de l'agent par défaut> Corp ».
+    const h1 = el("h1", null, LABEL);
+    root.append(h1, top, main);
     container.append(root);
     syncModes();
     syncPeriods();
@@ -534,6 +536,9 @@ function mountOpenSpace(container, host, signal, initiallyPresented) {
         // de chaque groupe (open space, familles), dans l'ordre des étages.
         relayout(vis);
         const directorId = layout.directorId;
+        const title = cfg.title || `${known.get(directorId)?.name ?? directorId} Corp`;
+        if (h1.textContent !== title)
+            h1.textContent = title;
         groups.set(directorId, { a: known.get(directorId) ?? { id: directorId, name: directorId, emoji: "" }, list: [], busy: 0 });
         const poleOrder = new Map();
         layout.poles.forEach((p, i) => poleOrder.set(layout.roomOf(p), i));

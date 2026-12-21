@@ -20,6 +20,8 @@ export type FamilyConfig = {
 };
 
 export type OpenSpaceConfig = {
+  /** Titre de la page ; vide : « <nom de l'agent par défaut> Corp ». */
+  title: string;
   /** Pôles par étage par défaut (pôle dev compris), de 1 à 6. */
   polesPerFloor: number;
   /** Nom de l'étage des agents sans famille (+1). */
@@ -39,6 +41,11 @@ export const CONFIG_JSON_SCHEMA = {
   type: "object",
   additionalProperties: false,
   properties: {
+    title: {
+      type: "string",
+      maxLength: 60,
+      description: "Titre de la page. Par défaut : le nom de l'agent par défaut suivi de « Corp » (ex. « Whisky Corp »).",
+    },
     polesPerFloor: {
       ...poles,
       default: MAX_POLES_PER_FLOOR,
@@ -78,7 +85,7 @@ export const CONFIG_JSON_SCHEMA = {
   },
 } as const;
 
-export const DEFAULT_CONFIG: OpenSpaceConfig = { polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
+export const DEFAULT_CONFIG: OpenSpaceConfig = { title: "", polesPerFloor: MAX_POLES_PER_FLOOR, openSpaceLabel: "Open Space", families: [] };
 
 const int = (v: unknown, d: number) => (typeof v === "number" && Number.isInteger(v) && v >= 1 && v <= MAX_POLES_PER_FLOOR ? v : d);
 const text = (v: unknown, d: string, max = 40) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : d);
@@ -105,5 +112,5 @@ export function normalizeConfig(raw: unknown): OpenSpaceConfig {
       polesPerFloor: int(o.polesPerFloor, polesPerFloor),
     });
   }
-  return { polesPerFloor, openSpaceLabel: text(r.openSpaceLabel, DEFAULT_CONFIG.openSpaceLabel), families };
+  return { title: typeof r.title === "string" ? r.title.trim().slice(0, 60) : "", polesPerFloor, openSpaceLabel: text(r.openSpaceLabel, DEFAULT_CONFIG.openSpaceLabel), families };
 }
