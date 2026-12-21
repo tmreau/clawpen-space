@@ -190,13 +190,8 @@ function mountOpenPlan(container, host, signal, initiallyPresented) {
     retry.addEventListener("click", () => { void refreshAll(); });
     live.append(liveDot, freshLine, retry);
     const titleLeft = el("div", "mos-title");
-    // Bloc de droite : Statut (pastille « En direct »), puis les deux filtres en contrôles segmentés, chacun avec son intitulé.
+    // Bloc de droite : les deux filtres en contrôles segmentés, puis le Statut (pastille « En direct »), chacun avec son intitulé.
     const filters = el("div", "mos-filters");
-    {
-        const g = el("div", "mos-filter mos-filter-status");
-        g.append(el("span", "mos-filter-l", "Statut"), live);
-        filters.append(g);
-    }
     const segmented = (label, aria, opts, pick) => {
         const g = el("div", "mos-filter");
         const l = el("span", "mos-filter-l", label);
@@ -230,6 +225,11 @@ function mountOpenPlan(container, host, signal, initiallyPresented) {
         ["all", "Tous", "Tous les liens d'invocation"],
         ["none", "Aucun", "Masquer les liens d'invocation"],
     ], (k) => { state.mode = k; syncModes(); render(); });
+    {
+        const g = el("div", "mos-filter mos-filter-status");
+        g.append(el("span", "mos-filter-l", "Statut"), live);
+        filters.append(g);
+    }
     titleBar.append(titleLeft, filters);
     // Chiffres clés.
     const statsBar = el("div", "mos-statsbar");

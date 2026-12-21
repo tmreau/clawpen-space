@@ -220,13 +220,8 @@ function mountOpenPlan(container: HTMLElement, host: ControlUiHost, signal: Abor
   live.append(liveDot, freshLine, retry);
   const titleLeft = el("div", "mos-title");
 
-  // Bloc de droite : Statut (pastille « En direct »), puis les deux filtres en contrôles segmentés, chacun avec son intitulé.
+  // Bloc de droite : les deux filtres en contrôles segmentés, puis le Statut (pastille « En direct »), chacun avec son intitulé.
   const filters = el("div", "mos-filters");
-  {
-    const g = el("div", "mos-filter mos-filter-status");
-    g.append(el("span", "mos-filter-l", "Statut"), live);
-    filters.append(g);
-  }
   const segmented = <K extends string>(label: string, aria: string, opts: readonly (readonly [K, string, string])[], pick: (k: K) => void) => {
     const g = el("div", "mos-filter");
     const l = el("span", "mos-filter-l", label);
@@ -255,6 +250,11 @@ function mountOpenPlan(container: HTMLElement, host: ControlUiHost, signal: Abor
     ["all", "Tous", "Tous les liens d'invocation"],
     ["none", "Aucun", "Masquer les liens d'invocation"],
   ] as const, (k) => { state.mode = k; syncModes(); render(); });
+  {
+    const g = el("div", "mos-filter mos-filter-status");
+    g.append(el("span", "mos-filter-l", "Statut"), live);
+    filters.append(g);
+  }
   titleBar.append(titleLeft, filters);
 
   // Chiffres clés.
