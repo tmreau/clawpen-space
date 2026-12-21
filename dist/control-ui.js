@@ -256,20 +256,36 @@ function mountOpenPlan(container, host, signal, initiallyPresented) {
         sp.append(svg, document.createTextNode(label));
         return sp;
     };
-    const legendBox = el("details", "mos-legend");
-    const legendSum = el("summary", null, "Légende");
+    // Bouton « Légende » : la légende s'ouvre sur la même ligne, à sa gauche.
+    const legendBox = el("div", "mos-legend");
+    const legendBody = el("div", "mos-legend-body");
+    legendBody.id = `${PLUGIN_ID}-legend`;
+    const legendSum = el("button", "mos-legend-btn", "Légende");
+    legendSum.type = "button";
+    legendSum.setAttribute("aria-controls", legendBody.id);
     const group = (title, ...items) => { const g = el("div", "mos-legend-g"); g.append(el("b", null, title), ...items); return g; };
-    legendBox.append(legendSum, el("div", "mos-legend-body"));
-    legendBox.lastElementChild.append(group("États", dot("var(--ok)", "au travail"), dot("var(--warn)", "en attente"), dot("var(--danger)", "bloquée / interrompue"), dot("var(--muted)", "en pause")), group("Personnages", el("span", null, "🧑 session"), el("span", null, "🧒 sous-agent"), el("span", null, "🤖 automation")), group("Liens", lineLegend("var(--accent)", "entre agents"), lineLegend("var(--ok)", "dans le même pôle")));
+    legendBox.append(legendBody, legendSum);
+    legendBody.append(group("États", dot("var(--ok)", "au travail"), dot("var(--warn)", "en attente"), dot("var(--danger)", "bloquée / interrompue"), dot("var(--muted)", "en pause")), group("Personnages", el("span", null, "🧑 session"), el("span", null, "🧒 sous-agent"), el("span", null, "🤖 automation")), group("Liens", lineLegend("var(--accent)", "entre agents"), lineLegend("var(--ok)", "dans le même pôle")));
     const LEGEND_KEY = `${PLUGIN_ID}:legend-open`;
+    const setLegend = (open) => {
+        legendBody.hidden = !open;
+        legendBox.classList.toggle("mos-open", open);
+        legendSum.setAttribute("aria-expanded", String(open));
+    };
+    let legendOpen = false;
     try {
-        legendBox.open = localStorage.getItem(LEGEND_KEY) === "1";
+        legendOpen = localStorage.getItem(LEGEND_KEY) === "1";
     }
     catch { /* stockage indisponible */ }
-    legendBox.addEventListener("toggle", () => { try {
-        localStorage.setItem(LEGEND_KEY, legendBox.open ? "1" : "0");
-    }
-    catch { /* idem */ } });
+    setLegend(legendOpen);
+    legendSum.addEventListener("click", () => {
+        legendOpen = !legendOpen;
+        setLegend(legendOpen);
+        try {
+            localStorage.setItem(LEGEND_KEY, legendOpen ? "1" : "0");
+        }
+        catch { /* idem */ }
+    });
     statsBar.append(metrics, legendBox);
     const flashBox = el("div", "mos-flashbox");
     flashBox.setAttribute("aria-live", "polite");
