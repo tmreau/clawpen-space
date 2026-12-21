@@ -2,7 +2,7 @@
   "id": "clawpp",
   "name": "Open plan",
   "description": "Vue « open plan » en temps réel des agents et de leurs sessions, avec les liens d'invocation entre sessions.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
